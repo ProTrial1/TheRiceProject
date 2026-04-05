@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Rice Project</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Chosen Palette: Paddy Lifecycle (Emerald, Amber, Stone, Indigo, Rose for threats) -->
+    <!-- Application Structure Plan: Expanded to 6 parts. Includes an extensive 'Biotic Threats' section containing data extracted from DA-ATI and general agronomy (Diseases, Major Pests like BPH/Rats/Bugs, and Major Weeds like Sedges/Broadleaves). The native multi-language translation engine applies to all these entries. -->
+    <!-- Visualization & Content Choices: Native JS Dictionary for translation. CSS-based UI components (no SVGs). Interactive timeline, pie chart, and visual symptom simulator. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #fafaf9; color: #292524; scroll-behavior: smooth; }
+        
+        .chart-container { position: relative; width: 100%; max-width: 500px; margin: 0 auto; height: 300px; }
+        
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Timeline specific */
+        .timeline-line { position: absolute; left: 1.25rem; top: 2rem; bottom: 2rem; width: 2px; background-color: #d6d3d1; z-index: 0; }
+        @media (min-width: 768px) { .timeline-line { left: 50%; transform: translateX(-50%); } }
+        .timeline-node.active .node-circle { background-color: #10b981; border-color: #047857; color: white; transform: scale(1.1); box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); }
+
+        /* Plant Visualizer CSS Mechanics (NO SVG) */
+        .plant-part { transition: all 0.5s ease-in-out; position: relative; overflow: hidden; }
+        
+        .necrosis-spots { background-image: radial-gradient(#451a03 15%, transparent 20%); background-size: 10px 10px; opacity: 0; transition: opacity 0.3s; }
+        .chlorosis-veins { background: repeating-linear-gradient(90deg, transparent, transparent 3px, #fef08a 3px, #fef08a 6px); opacity: 0; transition: opacity 0.3s; }
+        .chlorosis-veins-white { background: repeating-linear-gradient(90deg, transparent, transparent 3px, #ffffff 3px, #ffffff 6px); opacity: 0; transition: opacity 0.3s; }
+        .mottling { background: radial-gradient(circle, #fef08a 20%, transparent 40%), radial-gradient(circle, #fef08a 20%, transparent 40%); background-size: 16px 16px; background-position: 0 0, 8px 8px; opacity: 0; transition: opacity 0.3s; }
+        .margin-scorch { box-shadow: inset 0 0 10px 4px #b45309; opacity: 0; transition: opacity 0.3s; }
+        
+        /* Shape Modifiers */
+        .leaf-distorted { border-radius: 40% 10% 60% 30% !important; transform: scale(0.8) skew(15deg) !important; }
+        .leaf-wilted { transform: rotate(70deg) translateY(10px) !important; opacity: 0.7; }
+        .leaf-rosetted { transform: scale(0.5) !important; }
+        .terminal-death { background-color: #292524 !important; border-color: #1c1917 !important; transform: scaleY(0.5) !important; }
+    </style>
+</head>
+<body class="antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+    <nav class="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-stone-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center">
+                    <span class="text-2xl mr-2">🌾</span>
+                    <span class="font-bold text-xl text-emerald-800 tracking-tight">Oryza<span class="text-stone-500">Agronomy</span></span>
+                </div>
+                
+                <div class="hidden lg:flex space-x-4 xl:space-x-6 items-center text-sm font-semibold text-stone-600">
+                    <a href="#overview" data-i18n="nav_overview" class="hover:text-emerald-600 transition-colors">Overview</a>
+                    <a href="#lifecycle" data-i18n="nav_timeline" class="hover:text-emerald-600 transition-colors">Timeline</a>
+                    <a href="#systemic" data-i18n="nav_systemic" class="hover:text-emerald-600 transition-colors">Systemic</a>
+                    <a href="#explorer" data-i18n="nav_explorer" class="hover:text-emerald-600 transition-colors">Nutrients</a>
+                    <a href="#biotic" data-i18n="nav_biotic" class="hover:text-rose-600 transition-colors">Pests & Diseases</a>
+                    <a href="#diagnostic" data-i18n="nav_diag" class="hover:text-emerald-600 transition-colors bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100 shadow-sm">Diag Lab</a>
+                </div>
+
+                <!-- Language Translator Button -->
+                <div class="relative ml-2 lg:ml-4">
+                    <button id="lang-btn" class="flex items-center gap-2 bg-stone-100 hover:bg-stone-200 px-3 py-1.5 rounded-lg text-sm font-bold text-stone-700 border border-stone-200 transition shadow-sm">
+                        🌐 <span id="current-lang-text">English</span>
+                        <span class="text-[10px]">▼</span>
+                    </button>
+                    <div id="lang-dropdown" class="hidden absolute right-0 mt-2 w-36 bg-white rounded-xl shadow-lg border border-stone-200 py-1 z-50">
+                        <button class="lang-option w-full text-left px-4 py-2 text-sm hover:bg-emerald-50 hover:text-emerald-700 font-medium" data-lang="en">English</button>
+                        <button class="lang-option w-full text-left px-4 py-2 text-sm hover:bg-emerald-50 hover:text-emerald-700 font-medium" data-lang="tl">Tagalog</button>
+                        <button class="lang-option w-full text-left px-4 py-2 text-sm hover:bg-emerald-50 hover:text-emerald-700 font-medium" data-lang="ceb">Cebuano</button>
+                        <button class="lang-option w-full text-left px-4 py-2 text-sm hover:bg-emerald-50 hover:text-emerald-700 font-medium" data-lang="hil">Ilonggo</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-20">
+
+        <!-- Section 1: Overview & Best Practices -->
+        <section id="overview" class="scroll-mt-24 pt-4">
+            <div class="max-w-4xl mx-auto text-center mb-16">
+                <h1 data-i18n="hero_title" class="text-4xl md:text-5xl font-extrabold text-stone-800 mb-6 leading-tight">Mastering Rice (Oryza sativa) Nutrition</h1>
+                <p data-i18n="hero_desc" class="text-lg text-stone-600 leading-relaxed">
+                    Maximizing rice yield requires precision. It is not just about supplying nutrients, but supplying them at the exact phenological stage the plant requires them, utilizing proven agronomical frameworks.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+                <div class="bg-white rounded-3xl p-8 shadow-sm border border-stone-200">
+                    <h2 class="text-2xl font-bold text-emerald-900 mb-6 flex items-center gap-3">
+                        <span class="text-3xl">🛠️</span> <span data-i18n="bp_title">Agronomic Best Practices</span>
+                    </h2>
+                    <div class="space-y-6">
+                        <div class="group">
+                            <h4 class="font-bold text-stone-800 text-lg flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> 
+                                <span data-i18n="bp1_t">Split Application via LCC</span>
+                            </h4>
+                            <p data-i18n="bp1_d" class="text-stone-600 text-sm mt-1 leading-relaxed pl-4 border-l-2 border-stone-100 group-hover:border-emerald-200 transition-colors">
+                                Split Nitrogen (N) application based on Leaf Color Chart (LCC) readings improves efficiency. It ensures N is supplied only when the plant synthesizes chlorophyll, preventing waste and late-stage lodging.
+                            </p>
+                        </div>
+                        <div class="group">
+                            <h4 class="font-bold text-stone-800 text-lg flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-indigo-500"></span> 
+                                <span data-i18n="bp2_t">Soil Testing (MOET)</span>
+                            </h4>
+                            <p data-i18n="bp2_d" class="text-stone-600 text-sm mt-1 leading-relaxed pl-4 border-l-2 border-stone-100 group-hover:border-indigo-200 transition-colors">
+                                Utilize the Minus-One Element Technique (MOET) biological soil test to empirically determine the native soil supply of specific elements, revealing hidden deficiencies before field application.
+                            </p>
+                        </div>
+                        <div class="group">
+                            <h4 class="font-bold text-stone-800 text-lg flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-amber-500"></span> 
+                                <span data-i18n="bp3_t">Target-Based Yield Calculation</span>
+                            </h4>
+                            <p data-i18n="bp3_d" class="text-stone-600 text-sm mt-1 leading-relaxed pl-4 border-l-2 border-stone-100 group-hover:border-amber-200 transition-colors">
+                                Apply 40–50 kg N/ha for each additional ton of grain yield desired over the natural, non-fertilized capacity of the soil.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-stone-50 rounded-3xl p-8 border border-stone-200 flex flex-col justify-center items-center">
+                    <h3 data-i18n="chart_title" class="text-xl font-bold text-stone-700 mb-4 text-center">Relative Lifetime Nutrient Demand</h3>
+                    <div class="chart-container w-full flex-grow">
+                        <canvas id="uptakeChart"></canvas>
+                    </div>
+                    <p data-i18n="chart_desc" class="text-xs text-stone-500 text-center mt-4 max-w-sm">
+                        While N and K are required in massive bulk, Zinc (Zn) is the most critical limiting micronutrient in submerged paddy soils.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2: Lifecycle Management -->
+        <section id="lifecycle" class="scroll-mt-24">
+            <div class="text-center mb-10">
+                <h2 data-i18n="tl_main_t" class="text-3xl font-bold text-stone-800 mb-4">Nutrient Requirements by Growth Stage</h2>
+                <p data-i18n="tl_main_d" class="text-stone-600 max-w-2xl mx-auto">
+                    A plant's cellular priorities shift dramatically from seedling to maturity. Interact with the timeline below to view specific focal points and critical fertilizer actions.
+                </p>
+            </div>
+
+            <div class="bg-white border border-stone-200 rounded-3xl p-6 md:p-10 shadow-sm flex flex-col md:flex-row gap-10">
+                <div class="md:w-1/3 relative">
+                    <div class="timeline-line"></div>
+                    <div class="space-y-8 relative z-10" id="timeline-container">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <div class="md:w-2/3 bg-stone-50 rounded-2xl p-8 border border-stone-200 relative overflow-hidden transition-all duration-300" id="phase-detail-panel">
+                    <div class="absolute -right-10 -top-10 text-9xl opacity-5" id="phase-icon-bg">🌱</div>
+                    <div class="relative z-10">
+                        <div class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-4 bg-emerald-100 text-emerald-800" id="phase-time">...</div>
+                        <h3 class="text-3xl font-extrabold text-stone-800 mb-6" id="phase-title">...</h3>
+                        <div class="space-y-6">
+                            <div>
+                                <h4 class="text-sm font-bold text-stone-400 uppercase tracking-widest mb-2 flex items-center gap-2"><span class="text-lg">🎯</span> <span data-i18n="tl_l1">Primary Focus</span></h4>
+                                <p class="text-stone-700 text-lg leading-relaxed font-medium" id="phase-focus">...</p>
+                            </div>
+                            <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+                                <h4 class="text-sm font-bold text-emerald-600 uppercase tracking-widest mb-2 flex items-center gap-2"><span class="text-lg">🔬</span> <span data-i18n="tl_l2">Cellular Nutrient Need</span></h4>
+                                <p class="text-stone-600 leading-relaxed" id="phase-need">...</p>
+                            </div>
+                            <div class="bg-amber-50 p-5 rounded-xl border border-amber-200">
+                                <h4 class="text-sm font-bold text-amber-800 uppercase tracking-widest mb-2 flex items-center gap-2"><span class="text-lg">🚜</span> <span data-i18n="tl_l3">Required Field Action</span></h4>
+                                <p class="text-stone-800 font-semibold leading-relaxed" id="phase-action">...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 3: Systemic Impact -->
+        <section id="systemic" class="scroll-mt-24">
+            <div class="mb-10">
+                <h2 data-i18n="sys_main_t" class="text-3xl font-bold text-stone-800 mb-4">Cellular Failure: Systemic Impact</h2>
+                <p data-i18n="sys_main_d" class="text-stone-600 max-w-3xl text-lg">
+                    Before identifying specific deficiencies, observe the macro-level failures occurring within the field. These systemic issues are the result of cellular machinery breaking down.
+                </p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center text-2xl mb-4">☀️</div>
+                    <h3 data-i18n="sys1_t" class="text-lg font-bold text-stone-800 mb-2">Halted Photosynthesis</h3>
+                    <p data-i18n="sys1_d" class="text-sm text-stone-600">Chlorosis (yellowing) indicates failing chlorophyll synthesis. Without Mg, Fe, or N, the plant loses its ability to capture light energy, stopping carbohydrate production.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-xl flex items-center justify-center text-2xl mb-4">📉</div>
+                    <h3 data-i18n="sys2_t" class="text-lg font-bold text-stone-800 mb-2">Stunted Development</h3>
+                    <p data-i18n="sys2_d" class="text-sm text-stone-600">Lack of structural components (P for roots, Ca for cell walls) or hormones (regulated by Zn) physically halts cell division. Tillering fails to initiate.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-12 h-12 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center text-2xl mb-4">🌾</div>
+                    <h3 data-i18n="sys3_t" class="text-lg font-bold text-stone-800 mb-2">Spikelet Sterility</h3>
+                    <p data-i18n="sys3_d" class="text-sm text-stone-600">During the reproductive stage, deficiencies in B or K disrupt pollen viability and grain filling, leading to empty panicles and drastically reduced harvest weight.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center text-2xl mb-4">🛡️</div>
+                    <h3 data-i18n="sys4_t" class="text-lg font-bold text-stone-800 mb-2">Vulnerability & Lodging</h3>
+                    <p data-i18n="sys4_d" class="text-sm text-stone-600">Poor stomatal regulation (low K) causes drought stress. Lack of Silicon (Si) or excessive late Nitrogen causes weak stems, leading to plants falling over (lodging).</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 4: Cellular Explorer (Nutrients) -->
+        <section id="explorer" class="scroll-mt-24">
+            <div class="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <h2 data-i18n="exp_main_t" class="text-3xl font-bold text-stone-800 mb-4">Cellular Element Encyclopedia</h2>
+                    <p data-i18n="exp_main_d" class="text-stone-600 max-w-2xl">Select a macro or micronutrient to uncover its specific cellular role, peak demand timing, and field deficiency symptoms.</p>
+                </div>
+                <div class="flex bg-stone-100 p-1 rounded-lg border border-stone-200">
+                    <button id="btn-all" data-i18n="btn_all" class="px-4 py-2 text-sm font-semibold rounded-md text-stone-700 hover:bg-stone-200 transition filter-btn active-filter">All</button>
+                    <button id="btn-macro" data-i18n="btn_macro" class="px-4 py-2 text-sm font-semibold rounded-md text-stone-600 hover:text-emerald-700 transition filter-btn">Macro</button>
+                    <button id="btn-micro" data-i18n="btn_micro" class="px-4 py-2 text-sm font-semibold rounded-md text-stone-600 hover:text-indigo-700 transition filter-btn">Micro</button>
+                </div>
+            </div>
+
+            <div class="flex flex-col lg:flex-row gap-6">
+                <div class="lg:w-1/3">
+                    <div class="bg-white p-2 rounded-2xl shadow-sm border border-stone-200">
+                        <div id="nutrient-list" class="space-y-1 max-h-[600px] overflow-y-auto hide-scroll p-2">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+                <div class="lg:w-2/3">
+                    <div id="nutrient-detail" class="bg-white rounded-3xl shadow-lg border border-stone-200 overflow-hidden min-h-[600px] flex flex-col relative transition-opacity duration-300">
+                        <div id="detail-content" class="flex flex-col h-full">
+                            <div class="bg-gradient-to-r from-stone-900 to-stone-800 px-8 py-6 text-white flex items-center gap-6">
+                                <div id="detail-symbol" class="w-20 h-20 rounded-2xl flex items-center justify-center text-4xl font-black shadow-lg border-2 border-white/20"></div>
+                                <div>
+                                    <h2 id="detail-name" class="text-4xl font-extrabold tracking-tight mb-1"></h2>
+                                    <span id="detail-type" class="px-3 py-1 rounded-md text-xs font-bold tracking-widest uppercase bg-white/20 backdrop-blur-sm"></span>
+                                </div>
+                            </div>
+                            <div class="p-8 space-y-6 flex-grow bg-white">
+                                <div class="relative">
+                                    <div class="absolute -left-3 top-0 bottom-0 w-1 bg-emerald-500 rounded-full"></div>
+                                    <h4 class="text-xs font-black text-stone-400 uppercase tracking-widest mb-2 flex items-center gap-2"><span class="text-lg">🧬</span> <span data-i18n="exp_l1">Cellular Process & Timing</span></h4>
+                                    <p id="detail-cellular" class="text-stone-800 text-lg leading-relaxed font-medium"></p>
+                                </div>
+                                <div class="bg-stone-50 p-6 rounded-2xl border border-stone-200">
+                                    <h4 class="text-xs font-black text-stone-600 uppercase tracking-widest mb-3 flex items-center gap-2"><span class="text-lg">👁️</span> <span data-i18n="exp_l2">Observable Deficiency</span></h4>
+                                    <p id="detail-symptoms" class="text-stone-700 leading-relaxed mb-4"></p>
+                                    <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-lg border border-stone-200 shadow-sm">
+                                        <span data-i18n="exp_l3" class="text-xs font-bold text-stone-500 uppercase">Appears First On:</span>
+                                        <span id="detail-location" class="text-sm font-bold text-stone-800"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 4B: Biotic Threats -->
+        <section id="biotic" class="scroll-mt-24 bg-rose-50 rounded-3xl p-6 md:p-10 border border-rose-100 shadow-inner">
+            <div class="mb-10 text-center">
+                <h2 data-i18n="bio_main_t" class="text-3xl font-bold text-rose-900 mb-4">Biotic Threats: Pests, Diseases & Weeds</h2>
+                <p data-i18n="bio_main_d" class="text-rose-700 max-w-3xl mx-auto text-lg">
+                    Information extracted from DA-ATI modules. Pathogens and pests actively destroy healthy tissue, drastically reducing yield regardless of proper nutrition.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap justify-center mb-8 gap-2">
+                <button id="bio-btn-all" data-i18n="bio_btn_all" class="px-4 py-2 text-sm font-bold rounded-lg bg-rose-600 text-white shadow-sm bio-filter-btn transition-colors">All Threats</button>
+                <button id="bio-btn-disease" data-i18n="bio_btn_disease" class="px-4 py-2 text-sm font-bold rounded-lg bg-white text-rose-600 border border-rose-200 hover:bg-rose-100 bio-filter-btn transition-colors">Microbes/Diseases</button>
+                <button id="bio-btn-pest" data-i18n="bio_btn_pest" class="px-4 py-2 text-sm font-bold rounded-lg bg-white text-rose-600 border border-rose-200 hover:bg-rose-100 bio-filter-btn transition-colors">Pests</button>
+                <button id="bio-btn-weed" data-i18n="bio_btn_weed" class="px-4 py-2 text-sm font-bold rounded-lg bg-white text-rose-600 border border-rose-200 hover:bg-rose-100 bio-filter-btn transition-colors">Weeds</button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="biotic-grid">
+                <!-- Rendered by JS -->
+            </div>
+        </section>
+
+        <!-- Section 5: Diagnostic Lab -->
+        <section id="diagnostic" class="scroll-mt-24 pb-20">
+            <div class="bg-stone-900 rounded-3xl p-6 md:p-12 text-white shadow-2xl relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-full h-full overflow-hidden pointer-events-none">
+                    <div class="absolute -top-[20%] -right-[10%] w-[70%] h-[70%] rounded-full bg-emerald-900/40 blur-[100px]"></div>
+                    <div class="absolute -bottom-[20%] -left-[10%] w-[50%] h-[50%] rounded-full bg-amber-900/30 blur-[80px]"></div>
+                </div>
+                
+                <div class="relative z-10">
+                    <div class="mb-10 text-center md:text-left">
+                        <h2 data-i18n="diag_main_t" class="text-3xl md:text-4xl font-extrabold mb-4">Nutrient Deficiency Visualizer</h2>
+                        <p data-i18n="diag_main_d" class="text-stone-400 max-w-3xl text-lg">
+                            Differentiate between immobile nutrients (showing symptoms on new leaves) and mobile nutrients (symptoms on older leaves due to translocation).
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+                        <div class="lg:col-span-5 bg-black/40 backdrop-blur-md p-6 md:p-8 rounded-2xl border border-white/10">
+                            <h3 data-i18n="diag_s1" class="text-sm font-black text-stone-400 uppercase tracking-widest mb-4">1. Select Symptom Location</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8">
+                                <label class="relative flex items-start p-4 bg-white/5 hover:bg-white/10 rounded-xl cursor-pointer transition border border-transparent hover:border-emerald-500/50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-900/20">
+                                    <input type="radio" name="loc-filter" value="old" class="mt-1 w-4 h-4 text-emerald-500 bg-black border-stone-600 focus:ring-emerald-500 focus:ring-offset-stone-900">
+                                    <div class="ml-3 text-sm">
+                                        <span data-i18n="rad_old_t" class="block font-bold text-white mb-1">Older Leaves</span>
+                                        <span data-i18n="rad_old_d" class="block text-stone-400 text-xs">Mobile Nutrients. Plant cannibalizes old tissue to feed new growth.</span>
+                                    </div>
+                                </label>
+                                <label class="relative flex items-start p-4 bg-white/5 hover:bg-white/10 rounded-xl cursor-pointer transition border border-transparent hover:border-emerald-500/50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-900/20">
+                                    <input type="radio" name="loc-filter" value="new" class="mt-1 w-4 h-4 text-emerald-500 bg-black border-stone-600 focus:ring-emerald-500 focus:ring-offset-stone-900">
+                                    <div class="ml-3 text-sm">
+                                        <span data-i18n="rad_new_t" class="block font-bold text-white mb-1">Newer Leaves</span>
+                                        <span data-i18n="rad_new_d" class="block text-stone-400 text-xs">Immobile Nutrients. Elements are stuck and cannot reach the growing tip.</span>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <h3 data-i18n="diag_s2" class="text-sm font-black text-stone-400 uppercase tracking-widest mb-4">2. Select Element to Simulate</h3>
+                            <div id="diag-btn-container" class="flex flex-wrap gap-2"></div>
+                        </div>
+
+                        <!-- CSS Visualizer (NO SVG) -->
+                        <div class="lg:col-span-7 flex flex-col items-center justify-end bg-stone-100 rounded-2xl pt-16 pb-8 px-4 border border-stone-300 relative min-h-[500px] overflow-hidden shadow-inner">
+                            <div class="absolute top-6 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur px-6 py-3 rounded-full shadow-lg border border-stone-200 z-30 flex flex-col items-center min-w-[250px]">
+                                <span data-i18n="diag_state_lbl" class="text-xs font-bold text-stone-400 uppercase tracking-wider mb-1">State</span>
+                                <span id="visualizer-label" class="text-stone-800 font-extrabold text-lg" data-i18n="diag_healthy">Healthy Plant</span>
+                            </div>
+
+                            <div class="relative z-10 flex flex-col items-center w-full max-w-[300px]">
+                                <div id="terminal-bud" class="plant-part w-4 h-8 bg-green-400 rounded-t-full mb-1 border border-green-500 z-20"></div>
+
+                                <div class="relative w-full flex justify-center mt-2 z-20">
+                                    <div id="leaf-new-l" class="plant-part w-24 h-5 bg-green-500 rounded-[50%_10%_50%_10%] transform -rotate-[30deg] translate-x-4 border border-green-600 origin-bottom-right shadow-sm absolute right-1/2 top-2">
+                                        <div class="absolute inset-0 chlorosis-veins" id="leaf-new-l-veins"></div>
+                                        <div class="absolute inset-0 chlorosis-veins-white" id="leaf-new-l-veins-w"></div>
+                                        <div class="absolute inset-0 mottling" id="leaf-new-l-mottle"></div>
+                                    </div>
+                                    <div id="leaf-new-r" class="plant-part w-20 h-4 bg-green-500 rounded-[10%_50%_10%_50%] transform rotate-[40deg] -translate-x-4 border border-green-600 origin-bottom-left shadow-sm absolute left-1/2 top-4">
+                                        <div class="absolute inset-0 chlorosis-veins" id="leaf-new-r-veins"></div>
+                                        <div class="absolute inset-0 chlorosis-veins-white" id="leaf-new-r-veins-w"></div>
+                                    </div>
+                                    <div id="stem-upper" class="plant-part w-2 h-16 bg-green-500 border-x border-green-600 z-10"></div>
+                                </div>
+
+                                <div class="relative w-full flex justify-center -mt-2 z-10">
+                                     <div id="leaf-mid-l" class="plant-part w-32 h-6 bg-green-600 rounded-[50%_10%_50%_10%] transform -rotate-[20deg] translate-x-2 border border-green-700 origin-bottom-right shadow-sm absolute right-1/2 top-4">
+                                         <div class="absolute inset-0 margin-scorch rounded-[50%_10%_50%_10%]" id="leaf-mid-l-scorch"></div>
+                                     </div>
+                                    <div class="plant-part w-3 h-20 bg-green-600 border-x border-green-700 z-10"></div>
+                                </div>
+
+                                <div class="relative w-full flex justify-center -mt-2 z-0">
+                                    <div id="leaf-old-r" class="plant-part w-40 h-7 bg-green-700 rounded-[10%_50%_10%_50%] transform rotate-[15deg] -translate-x-2 border border-green-800 origin-bottom-left shadow-md absolute left-1/2 top-4">
+                                        <div class="absolute inset-0 necrosis-spots rounded-[10%_50%_10%_50%]" id="leaf-old-r-spots"></div>
+                                        <div class="absolute inset-0 chlorosis-veins" id="leaf-old-r-veins"></div>
+                                        <div class="absolute inset-0 margin-scorch rounded-[10%_50%_10%_50%]" id="leaf-old-r-scorch"></div>
+                                    </div>
+                                     <div id="leaf-old-l" class="plant-part w-36 h-6 bg-green-700 rounded-[50%_10%_50%_10%] transform -rotate-[10deg] translate-x-1 border border-green-800 origin-bottom-right shadow-md absolute right-1/2 top-8">
+                                        <div class="absolute inset-0 necrosis-spots rounded-[50%_10%_50%_10%]" id="leaf-old-l-spots"></div>
+                                        <div class="absolute inset-0 chlorosis-veins" id="leaf-old-l-veins"></div>
+                                    </div>
+                                    <div class="plant-part w-4 h-24 bg-green-700 border-x border-green-800 z-10"></div>
+                                </div>
+
+                                <div class="w-16 h-8 bg-stone-700 rounded-t-[50%] -mt-4 z-20 border-t-4 border-stone-600 shadow-[0_-5px_15px_rgba(0,0,0,0.2)] flex justify-center overflow-hidden">
+                                    <div class="w-1 h-6 bg-stone-400 mt-1 transform rotate-12"></div>
+                                    <div class="w-1 h-5 bg-stone-400 mt-2 transform -rotate-12 ml-2"></div>
+                                </div>
+                            </div>
+                            <div class="absolute bottom-0 left-0 w-full h-8 bg-stone-300 border-t border-stone-400 flex items-center justify-center text-xs font-bold text-stone-500" data-i18n="diag_soil">Paddy Soil / Water Level</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-stone-900 border-t border-stone-800 py-10 text-center">
+        <p class="text-stone-500 text-sm">© MightyChondria 2026. Built for advanced agricultural education.</p>
+    </footer>
+
+    <script>
+        // --- 0. TRANSLATION ENGINE (i18n) & DATA ---
+        let currentLang = 'en';
+        let myChart = null;
+
+        const i18n = {
+            en: {
+                nav_overview: "Overview", nav_timeline: "Timeline", nav_systemic: "Systemic", nav_explorer: "Nutrients", nav_biotic: "Pests & Diseases", nav_diag: "Diag Lab",
+                hero_title: "Mastering Rice (Oryza sativa) Nutrition", hero_desc: "Maximizing rice yield requires precision. It is not just about supplying nutrients, but supplying them at the exact phenological stage the plant requires them.",
+                bp_title: "Agronomic Best Practices", 
+                bp1_t: "Split Application via LCC", bp1_d: "Split Nitrogen (N) application based on Leaf Color Chart (LCC) readings improves efficiency. It ensures N is supplied only when the plant synthesizes chlorophyll.",
+                bp2_t: "Soil Testing (MOET)", bp2_d: "Utilize the Minus-One Element Technique (MOET) biological soil test to empirically determine the native soil supply of specific elements.",
+                bp3_t: "Target-Based Yield Calculation", bp3_d: "Apply 40–50 kg N/ha for each additional ton of grain yield desired over the natural capacity of the soil.",
+                chart_title: "Relative Lifetime Nutrient Demand", chart_desc: "While N and K are required in massive bulk, Zinc (Zn) is the most critical limiting micronutrient in submerged paddy soils.",
+                tl_main_t: "Nutrient Requirements by Growth Stage", tl_main_d: "A plant's cellular priorities shift dramatically from seedling to maturity. Interact with the timeline below.",
+                tl_l1: "Primary Focus", tl_l2: "Cellular Nutrient Need", tl_l3: "Required Field Action",
+                sys_main_t: "Cellular Failure: Systemic Impact", sys_main_d: "Before identifying specific deficiencies, observe the macro-level failures occurring within the field.",
+                sys1_t: "Halted Photosynthesis", sys1_d: "Chlorosis indicates failing chlorophyll synthesis. Without Mg, Fe, or N, the plant stops carbohydrate production.",
+                sys2_t: "Stunted Development", sys2_d: "Lack of structural components (P, Ca) or hormones (Zn) physically halts cell division.",
+                sys3_t: "Spikelet Sterility", sys3_d: "Deficiencies in B or K disrupt pollen viability and grain filling, leading to empty panicles.",
+                sys4_t: "Vulnerability & Lodging", sys4_d: "Poor stomatal regulation (low K) causes drought stress. Lack of Silicon (Si) or excessive N causes weak stems (lodging).",
+                exp_main_t: "Cellular Element Encyclopedia", exp_main_d: "Select a macro or micronutrient to uncover its specific cellular role, peak demand timing, and symptoms.",
+                btn_all: "All", btn_macro: "Macro", btn_micro: "Micro",
+                exp_l1: "Cellular Process & Timing", exp_l2: "Observable Deficiency", exp_l3: "Appears First On:",
+                
+                bio_main_t: "Biotic Threats: Pests, Diseases & Weeds", bio_main_d: "Information extracted from DA-ATI modules. Pathogens and pests actively destroy healthy tissue, drastically reducing yield regardless of proper nutrition.",
+                bio_btn_all: "All Threats", bio_btn_disease: "Microbes/Diseases", bio_btn_pest: "Pests", bio_btn_weed: "Weeds",
+                bio_lbl_cause: "Cause/Agent", bio_lbl_dam: "Symptoms/Damage", bio_lbl_mgt: "Management",
+
+                diag_main_t: "Nutrient Deficiency Visualizer", diag_main_d: "Differentiate between immobile nutrients (showing symptoms on new leaves) and mobile nutrients (symptoms on older leaves due to translocation).",
+                diag_s1: "1. Select Symptom Location", diag_s2: "2. Select Element to Simulate",
+                rad_old_t: "Older Leaves", rad_old_d: "Mobile Nutrients. Plant cannibalizes old tissue to feed new growth.",
+                rad_new_t: "Newer Leaves", rad_new_d: "Immobile Nutrients. Elements are stuck and cannot reach the growing tip.",
+                diag_state_lbl: "State", diag_healthy: "Healthy Plant", diag_soil: "Paddy Soil / Water Level",
+                loc_old: "Older Leaves (Mobile)", loc_new: "Newer Leaves (Immobile)",
+                chart_labels: ['Nitrogen', 'Potassium', 'Phosphorus', 'Calcium/Magnesium', 'Sulfur', 'Zinc/Micros'],
+                diag_select_loc: "Select a leaf location above.", diag_def: "Deficiency"
+            },
+            tl: {
+                nav_overview: "Pangkalahatan", nav_timeline: "Panahon", nav_systemic: "Epekto", nav_explorer: "Sustansya", nav_biotic: "Peste at Sakit", nav_diag: "Laboratoryo",
+                hero_title: "Pag-master sa Nutrisyon ng Palay", hero_desc: "Ang pagpapataas ng ani ay nangangailangan ng katumpakan. Hindi lamang ito paglalagay ng pataba, kundi ang pagbigay nito sa mismong yugto kung kailan kailangan.",
+                bp_title: "Pinakamahusay na Gawaing Pang-agrikultura", 
+                bp1_t: "Hatiing Paglalagay gamit LCC", bp1_d: "Ang paghahati ng Nitrogen (N) gamit ang Leaf Color Chart (LCC) ay nagpapataas ng bisa at naiiwasan ang pagdapa ng palay.",
+                bp2_t: "Pagsusuri ng Lupa (MOET)", bp2_d: "Gamitin ang Minus-One Element Technique (MOET) upang malaman kung anong partikular na sustansya ang kulang sa lupa bago magtanim.",
+                bp3_t: "Kalkulasyon base sa Target na Ani", bp3_d: "Maglagay ng 40–50 kg N/ha para sa bawat karagdagang tonelada ng aning gusto mong makuha.",
+                chart_title: "Kinakailangang Dami ng Sustansya", chart_desc: "Kahit marami ang kailangang N at K, ang Zinc (Zn) ang pinaka-kritikal na limitasyon sa palayan.",
+                tl_main_t: "Sustansya Kada Yugto ng Paglaki", tl_main_d: "Nagbabago ang pangangailangan ng halaman mula pag-usbong hanggang paghinog. Gamitin ang timeline sa ibaba.",
+                tl_l1: "Pangunahing Layunin", tl_l2: "Pangangailangang Selular", tl_l3: "Aksyon sa Palayan",
+                sys_main_t: "Epekto sa Buong Sistema", sys_main_d: "Bago tukuyin ang partikular na kakulangan, pansinin muna ang malalaking problema na nangyayari sa buong palayan.",
+                sys1_t: "Tigil na Photosynthesis", sys1_d: "Ang paninilaw (chlorosis) ay senyales ng pagkasira ng chlorophyll. Kung walang Mg, Fe, o N, hihinto ang paggawa ng enerhiya.",
+                sys2_t: "Bansot na Paglaki", sys2_d: "Kung kulang ang pampatibay (P, Ca) o hormones (Zn), hihinto ang pagdami ng selula. Hindi dadami ang supling.",
+                sys3_t: "Walang Laman na Butil", sys3_d: "Sa yugto ng paglilihi, ang kakulangan sa B o K ay nakakasira sa pollen, na nagdudulot ng walang laman na uhay.",
+                sys4_t: "Panghihina at Pagdapa", sys4_d: "Ang mahinang pagkontrol sa tubig (mababang K) ay nagdudulot ng pagkatuyo. Ang kulang na Si o sobrang N ay nagpapadapa sa palay.",
+                exp_main_t: "Ensiklopedya ng Sustansya", exp_main_d: "Pumili ng sustansya upang malaman ang papel nito at ang mga sintomas kapag nagkulang sa bukid.",
+                btn_all: "Lahat", btn_macro: "Makro", btn_micro: "Mikro",
+                exp_l1: "Tungkulin at Oras", exp_l2: "Sintomas ng Kakulangan", exp_l3: "Unang Makikita Sa:",
+                
+                bio_main_t: "Mga Banta: Peste, Sakit, at Damo", bio_main_d: "Impormasyon mula sa DA-ATI modules. Sinisira ng mga peste at sakit ang malusog na halaman, na nagpapababa ng ani kahit tama ang pataba.",
+                bio_btn_all: "Lahat", bio_btn_disease: "Sakit/Mikrobyo", bio_btn_pest: "Peste", bio_btn_weed: "Damo",
+                bio_lbl_cause: "Sanhi/Ahente", bio_lbl_dam: "Sintomas/Pinsala", bio_lbl_mgt: "Pamamahala",
+
+                diag_main_t: "Simulator ng Sintomas ng Kakulangan", diag_main_d: "Alamin ang pinagkaiba ng hindi gumagalaw na sustansya (sintomas sa bagong dahon) at gumagalaw (lumang dahon).",
+                diag_s1: "1. Piliin ang Lokasyon", diag_s2: "2. Piliin ang Sustansiya",
+                rad_old_t: "Lumang Dahon (Ibaba)", rad_old_d: "Gumagalaw na Sustansya. Kinukuha ang sustansya sa lumang dahon para ilipat sa bago.",
+                rad_new_t: "Bagong Dahon (Itaas)", rad_new_d: "Hindi Gumagalaw. Naiipit ang sustansya kaya nagkukulang ang bagong usbong.",
+                diag_state_lbl: "Kondisyon", diag_healthy: "Malusog na Halaman", diag_soil: "Lupa / Tubig sa Palayan",
+                loc_old: "Lumang Dahon (Gumagalaw)", loc_new: "Bagong Dahon (Hindi Gumagalaw)",
+                chart_labels: ['Nitrogen', 'Potassium', 'Phosphorus', 'Calcium/Magnesium', 'Sulfur', 'Zinc/Micros'],
+                diag_select_loc: "Pumili muna ng lokasyon ng dahon sa itaas.", diag_def: "Kakulangan"
+            },
+            ceb: {
+                nav_overview: "Pamaagi", nav_timeline: "Panahon", nav_systemic: "Epekto", nav_explorer: "Sustansiya", nav_biotic: "Peste ug Sakit", nav_diag: "Laboratoryo",
+                hero_title: "Pag-master sa Nutrisyon sa Humay", hero_desc: "Ang pagpadako sa abot (yield) nanginahanglan og katukma. Kinahanglan ibutang ang abono sa saktong panahon nga gikinahanglan.",
+                bp_title: "Labing Maayong Pamaagi sa Agrikultura", 
+                bp1_t: "Pagbahin sa Abono gamit LCC", bp1_d: "Ang pagbahin sa Nitrogen (N) base sa Leaf Color Chart (LCC) makapadako sa epekto niini ug makalikay sa pagkahapla.",
+                bp2_t: "Pagsusi sa Yuta (MOET)", bp2_d: "Gamita ang Minus-One Element Technique (MOET) aron mahibaw-an kung unsa nga sustansiya ang kulang sa yuta.",
+                bp3_t: "Kwenta Base sa Target nga Abot", bp3_d: "Ibutang ang 40–50 kg N/ha sa matag dugang tonelada nga abot nga gusto nimo makuha.",
+                chart_title: "Gidaghanon sa Gikinahanglan", chart_desc: "Bisan kon daghan ang N ug K nga kailangan, Zinc (Zn) ang pinaka-kritikal sa bahaon nga basakan.",
+                tl_main_t: "Sustansiya Kada Yugto sa Pagtubo", tl_main_d: "Ang panginahanglan sa tanom nag-usab gikan pagturok hangtod pagkahinog. Pindota ang timeline aron makita ang angay buhaton.",
+                tl_l1: "Pangunang Tutokan", tl_l2: "Sustansiya sa Selula", tl_l3: "Kinahanglan Buhation",
+                sys_main_t: "Epekto sa Tibuok Sistema", sys_main_d: "Sa dili pa pangitaon ang partikular nga kulang, bantayi una ang mga dagkong problema sa tibuok basakan.",
+                sys1_t: "Gihunong ang Photosynthesis", sys1_d: "Ang pagdilaw (chlorosis) nagpasabot nga guba ang chlorophyll. Kung walay Mg, Fe, o N, muhunong ang paghimo og enerhiya.",
+                sys2_t: "Bansot nga Pagtubo", sys2_d: "Kung kulang ang pampalig-on (P, Ca) o hormones (Zn), muhunong ang pagtubo ug dili modaghan ang saring.",
+                sys3_t: "Walay Unod nga Uhay", sys3_d: "Sa panahon sa pagpamulak, ang kulang nga B o K makadaot sa pollen, hinungdan sa walay sulod nga uhay.",
+                sys4_t: "Huyang ug Pagkahapla", sys4_d: "Kung huyang ang tanom tungod sa kulang nga Si o sobra nga N, daling matumba (lodge) ang humay.",
+                exp_main_t: "Listahan sa mga Sustansiya", exp_main_d: "Pagpili og sustansiya aron masabtan ang trabaho niini ug ang mga timailhan kung kulang kini sa tanom.",
+                btn_all: "Tanan", btn_macro: "Makro", btn_micro: "Mikro",
+                exp_l1: "Trabaho ug Panahon", exp_l2: "Sintomas kung Kulang", exp_l3: "Unang Makita Sa:",
+
+                bio_main_t: "Mga Hulga: Peste, Sakit ug Sagbot", bio_main_d: "Impormasyon gikan sa DA-ATI modules. Gidaot sa mga peste ug sakit ang tanom, hinungdan sa mubo nga abot bisan sakto ang abono.",
+                bio_btn_all: "Tanan Hulga", bio_btn_disease: "Sakit/Mikrobyo", bio_btn_pest: "Peste", bio_btn_weed: "Sagbot",
+                bio_lbl_cause: "Hinungdan", bio_lbl_dam: "Sintomas/Kadaot", bio_lbl_mgt: "Pagdumala",
+
+                diag_main_t: "Simulator sa Kulang nga Sustansiya", diag_main_d: "Suta-a ang kalainan sa dili makalihok nga sustansiya (bag-ong dahon) ug makalihok nga sustansiya (karaang dahon).",
+                diag_s1: "1. Pilia ang Lokasyon", diag_s2: "2. Pilia ang Sustansiya",
+                rad_old_t: "Karaang Dahon (Ubos)", rad_old_d: "Makalihok nga Sustansiya. Gikuha sa tanom ang sustansiya sa daan aron ibalhin sa bag-o.",
+                rad_new_t: "Bag-ong Dahon (Taas)", rad_new_d: "Dili Makalihok. Natanggong ang sustansiya mao nga apektado ang bag-ong tubo.",
+                diag_state_lbl: "Kondisyon", diag_healthy: "Himsog nga Tanom", diag_soil: "Yuta / Tubig sa Basakan",
+                loc_old: "Karaang Dahon (Makalihok)", loc_new: "Bag-ong Dahon (Dili Makalihok)",
+                chart_labels: ['Nitrogen', 'Potassium', 'Phosphorus', 'Calcium/Magnesium', 'Sulfur', 'Zinc/Micros'],
+                diag_select_loc: "Pagpili usa ug lokasyon sa dahon sa ibabaw.", diag_def: "Nga Kakulangan"
+            },
+            hil: {
+                nav_overview: "Pamaagi", nav_timeline: "Panahon", nav_systemic: "Epekto", nav_explorer: "Sustansiya", nav_biotic: "Peste kag Sakit", nav_diag: "Laboratoryo",
+                hero_title: "Pag-master sa Nutrisyon sang Palay", hero_desc: "Ang pagpadaku sang patubas nagakinahanglan sang sibu nga pagdumala. Indi lang ini sa pagbutang sang abono, kundi sa eksakto nga tion.",
+                bp_title: "Pinakamaayo nga Pamaagi sa Panguma", 
+                bp1_t: "Pagbahin sang Abono gamit LCC", bp1_d: "Ang pagbahin sang Nitrogen (N) gamit ang Leaf Color Chart (LCC) makabulig agud malikawan ang pagkatumba sang palay.",
+                bp2_t: "Pagsusi sang Duta (MOET)", bp2_d: "Gamita ang Minus-One Element Technique (MOET) agud mahibal-an kung ano ang kulang sa duta bag-o magtanom.",
+                bp3_t: "Pagkwenta Base sa Target nga Patubas", bp3_d: "Magbutang sang 40–50 kg N/ha sa kada dugang nga tonelada nga patubas nga gusto mo.",
+                chart_title: "Damo sang Kinahanglan nga Sustansiya", chart_desc: "Bisan dako ang kinahanglanon sa N kag K, Zinc (Zn) ang pinaka-importante nga kulang sa basakan.",
+                tl_main_t: "Kinahanglanon nga Sustansiya Kada Tion", tl_main_d: "Nagabag-o ang kinahanglanon sang tanom halin sa pagtubo tubtob sa paggulang. Gamita ang timeline agud makita.",
+                tl_l1: "Panguna nga Pagtutok", tl_l2: "Sustansiya sang Selula", tl_l3: "Dapat Himuon sa Uma",
+                sys_main_t: "Epekto sa Kabilugan nga Sistema", sys_main_d: "Bag-o magpangita sang espesipiko nga kakulangan, tan-awa anay ang dako nga problema sang bilog nga tanom.",
+                sys1_t: "Untat nga Photosynthesis", sys1_d: "Ang pagdalag (chlorosis) senyales nga guba ang chlorophyll. Kung wala Mg, Fe, o N, maga-untat ang paghimo sang enerhiya.",
+                sys2_t: "Bansot nga Pagtubo", sys2_d: "Kung kulang sa P, Ca o Zinc, maga-untat ang pagdako sang tanom kag indi magdamo ang pananga.",
+                sys3_t: "Wala Laman nga Uyas", sys3_d: "Sa tion sang pagpamulak, ang kakulangan sa B o K nagaguba sang pollen, rason nga wala unod ang uyas.",
+                sys4_t: "Mahuyang kag Pagkatumba", sys4_d: "Kung kulang sa Silicon (Si) ukon tama ka damo ang N, mangin mahuyang ang palay kag madali matumba.",
+                exp_main_t: "Listahan sang mga Sustansiya", exp_main_d: "Magpili sang sustansiya agud mahibal-an ang gamit sini kag ang mga senyales kung kulang ini sa tanom.",
+                btn_all: "Tanan", btn_macro: "Makro", btn_micro: "Mikro",
+                exp_l1: "Gamit kag Tion", exp_l2: "Senyales sang Kakulangan", exp_l3: "Una Makit-an Sa:",
+
+                bio_main_t: "Pamahog: Peste, Sakit kag Hilamon", bio_main_d: "Impormasyon halin sa DA-ATI modules. Ginaguba sang mga peste kag sakit ang tanom, rason sang manubo nga patubas bisan sakto ang abono.",
+                bio_btn_all: "Tanan", bio_btn_disease: "Sakit/Mikrobyo", bio_btn_pest: "Peste", bio_btn_weed: "Hilamon",
+                bio_lbl_cause: "Rason/Ahente", bio_lbl_dam: "Senyales/Kahalitan", bio_lbl_mgt: "Pagdumala",
+
+                diag_main_t: "Simulator sang Kakulangan", diag_main_d: "Hibal-a ang kinalain sang indi makahulag nga sustansiya (sa bag-o nga dahon) kag makahulag (sa daan nga dahon).",
+                diag_s1: "1. Pilia ang Lokasyon", diag_s2: "2. Pilia ang Sustansiya",
+                rad_old_t: "Daan nga Dahon (Ubos)", rad_old_d: "Makahulag. Ginakuha sang tanom ang sustansiya sa idalom para isaylo sa babaw.",
+                rad_new_t: "Bag-o nga Dahon (Igbaw)", rad_new_d: "Indi Makahulag. Na-ipit ang sustansiya gani apektado ang bag-o nga tubo.",
+                diag_state_lbl: "Kondisyon", diag_healthy: "Naghahimsog nga Tanom", diag_soil: "Duta / Tubig sa Basakan",
+                loc_old: "Daan nga Dahon (Makahulag)", loc_new: "Bag-o nga Dahon (Indi Makahulag)",
+                chart_labels: ['Nitrogen', 'Potassium', 'Phosphorus', 'Calcium/Magnesium', 'Sulfur', 'Zinc/Micros'],
+                diag_select_loc: "Palihog pili sang lokasyon sang dahon sa babaw.", diag_def: "nga Kakulangan"
+            }
+        };
+
+        const growthStages = [
+            { id: 'stg1', icon: '🌱', color: 'border-emerald-400 text-emerald-600', bg: 'bg-emerald-100',
+              translations: {
+                  en: { title: 'Seedling to Early Tillering', time: '0–20 DAT/DAS', focus: 'Robust root development and early tiller establishment.', need: 'N is crucial in low amounts. P is absolutely vital for root growth. Zn is critical in submerged soils.', action: 'Apply a basal dressing of all Phosphorus (P), Zinc (Zn sulfate within 10 days), and some Potassium (K).' },
+                  tl: { title: 'Punyete hanggang Pagsusupling', time: '0-20 Araw', focus: 'Malakas na pagtubo ng ugat at maagang pagdami ng supling.', need: 'Kailangan ng kaunting N. Napakahalaga ng P para sa ugat. Kritikal ang Zn sa baha.', action: 'Ilagay lahat ng P at Zn bilang basal, kasama ang kaunting K.' },
+                  ceb: { title: 'Semilya hangtod Unang Pagsaring', time: '0-20 Adlaw', focus: 'Lig-on nga gamot ug sayo nga pagdami sa saring (tillers).', need: 'Gamay nga N kailangan. Importante ang P sa gamot. Kritikal ang Zn.', action: 'Ibutang isip basal ang tanang P, Zn, ug gamay nga K.' },
+                  hil: { title: 'Pagsab-og tubtob Pagpananga', time: '0-20 Adlaw', focus: 'Mabakod nga gamot kag temprano nga pagpananga.', need: 'Diutay nga N ang kinahanglan. Ang P importante sa gamot. Kritikal ang Zn sa basakan.', action: 'Ibutang ang basal nga P, Zn, kag diutay nga K.' }
+              }
+            },
+            { id: 'stg2', icon: '🌿', color: 'border-green-500 text-green-700', bg: 'bg-green-100',
+              translations: {
+                  en: { title: 'Active Tillering to Panicle Init.', time: '20–50+ DAT/DAS', focus: 'Maximum tillering, panicle development, and determining potential grain number.', need: 'Massive demand. Over 50% of total N and K is taken up by Panicle Initiation (PI).', action: 'Top-dress N at 14–21 days, and another at PI. Use Leaf Color Chart (LCC).' },
+                  tl: { title: 'Aktibong Pagsusupling hanggang Paglilihi', time: '20–50+ Araw', focus: 'Pinakamataas na dami ng supling at pagbuo ng panicle (uhay).', need: 'Sobrang taas ng pangangailangan. Mahigit 50% ng N at K ay nakukuha na bago maglihi.', action: 'Mag top-dress ng N sa ika-14–21 araw, at ulitin bago maglihi gamit ang LCC.' },
+                  ceb: { title: 'Pagsaring hangtod Pagmabdos', time: '20–50+ Adlaw', focus: 'Pinakadaghan nga saring ug pagporma sa uhay.', need: 'Taas kaayo ang panginahanglan. Kapin 50% sa N ug K masuyop na.', action: 'Ibutang ang ikaduhang N (top-dress) gamit ang LCC guide.' },
+                  hil: { title: 'Pagpananga tubtob Pagmabdos', time: '20–50+ Adlaw', focus: 'Pinakadamo nga pananga kag pagporma sang uhay.', need: 'Dako nga kinahanglanon. Kapin 50% sang N kag K ginakuha na diri.', action: 'Ibutang ang top-dress nga N gamit ang LCC.' }
+              }
+            },
+            { id: 'stg3', icon: '🌾', color: 'border-indigo-400 text-indigo-600', bg: 'bg-indigo-100',
+              translations: {
+                  en: { title: 'Panicle Initiation to Flowering', time: 'Reproductive Stage', focus: 'Ensuring proper spikelet filling and avoiding spikelet sterility.', need: 'Continued high demand for N and K. 95% of P is absorbed by heading.', action: 'Final N top-dressing early in PI. K application is important here to reduce sterility.' },
+                  tl: { title: 'Paglilihi hanggang Pamumulaklak', time: 'Yugto ng Reproduksyon', focus: 'Pagsisigurong may laman ang butil at walang blangko.', need: 'Tuloy-tuloy ang mataas na kailangan ng N at K. 95% ng P ay nakuha na.', action: 'Huling lagay ng N. Importante ang K para masiksik ang butil at hindi mabakante.' },
+                  ceb: { title: 'Pagmabdos hangtod Pagpamulak', time: 'Panahon sa Pagsanay', focus: 'Siguruon nga puno ang lugas ug dili bakante.', need: 'Taas gihapon ang kailangan sa N ug K. Nahurot na ang P.', action: 'Katapusang N ug dugang K aron musolido ang lugas.' },
+                  hil: { title: 'Pagmabdos tubtob Pagpamulak', time: 'Tion sang Pagsanay', focus: 'Pagsigurado nga puno ang uyas kag wala bakante.', need: 'Padayon nga mataas ang N kag K. 95% sang P kuha na.', action: 'Katapusan nga lagay sang N kag K para sa unod sang uyas.' }
+              }
+            },
+            { id: 'stg4', icon: '🌾', color: 'border-amber-400 text-amber-600', bg: 'bg-amber-100',
+              translations: {
+                  en: { title: 'Flowering to Maturity', time: 'Ripening Stage', focus: 'Grain filling, starch accumulation, and preventing late-stage lodging.', need: 'Slow, steady uptake. Translocation of nutrients (N, P, S) from straw to grain becomes dominant.', action: 'STOP Nitrogen application. Late N causes disease and lodging.' },
+                  tl: { title: 'Pamumulaklak hanggang Pag-ani', time: 'Yugto ng Pagkahinog', focus: 'Pagpapasiksik ng butil at pag-iwas sa pagdapa.', need: 'Mabagal na. Inililipat ng halaman ang sustansya mula dahon papunta sa butil.', action: 'IHINTO ang N. Ang paglagay nito ngayon ay magdudulot ng sakit at pagdapa.' },
+                  ceb: { title: 'Pagpamulak hangtod Pag-ani', time: 'Panahon sa Pagkahinog', focus: 'Pagpatambok sa lugas ug paglikay sa pagkahapla.', need: 'Hinay na. Gibalhin sa tanom ang sustansiya gikan sa dahon padung sa lugas.', action: 'UNDANGA ang Nitrogen. Makapadali kini sa sakit ug pagkatumba.' },
+                  hil: { title: 'Pagpamulak tubtob Pag-ani', time: 'Tion sang Paggulang', focus: 'Pagpabug-at sang uyas kag paglikay sa pagkatumba.', need: 'Mahinay na. Ginasaylo na sang tanom ang sustansiya sa uyas.', action: 'UNTATI ang N. Magadala lang ini sang balatian kag pagkatumba.' }
+              }
+            }
+        ];
+
+        const nutrients = [
+            { id: 'n', symbol: 'N', type: 'Macro', color: '#10b981', location: 'old', visualState: { oldBg: '#fef08a', oldBorder: '#ca8a04', midBg: '#bef264', newBg: '#86efac' }, translations: { en: { name: 'Nitrogen', cellular: 'Essential for protein synthesis and chlorophyll. Peak demand is at tillering/PI.', symptoms: 'General yellowing (chlorosis) of older leaves due to translocation. Growth is slow, spindly.' }, tl: { name: 'Nitrogen', cellular: 'Kailangan sa protina at chlorophyll. Mahalaga sa pagsusupling at paglilihi.', symptoms: 'Paninilaw ng mga lumang dahon. Payat at mabagal ang paglaki.' }, ceb: { name: 'Nitrogen', cellular: 'Importante sa protina ug chlorophyll. Kailangan panahon sa pagsaring.', symptoms: 'Pagdilaw sa mga karaang dahon. Hinay ug niwang ang pagtubo.' }, hil: { name: 'Nitrogen', cellular: 'Para sa protina kag chlorophyll. Importante sa pagpananga kag pagmabdos.', symptoms: 'Pagdalag sang daan nga dahon. Mahinay ang pagtubo.' } } },
+            { id: 'p', symbol: 'P', type: 'Macro', color: '#8b5cf6', location: 'old', visualState: { oldBg: '#064e3b', oldBorder: '#4c1d95', midBg: '#0f766e', newBg: '#15803d' }, translations: { en: { name: 'Phosphorus', cellular: 'Part of ATP, DNA/RNA. Critical early for rooting; 95% is absorbed by heading.', symptoms: 'Stunted growth. Dark green or reddish-purple leaves, particularly on the underside.' }, tl: { name: 'Phosphorus', cellular: 'Para sa enerhiya (ATP). Kailangan agad para sa pag-ugat.', symptoms: 'Bansot na paglaki. Nagiging dark green o kulay violet ang lumang dahon.' }, ceb: { name: 'Phosphorus', cellular: 'Alang sa enerhiya (ATP). Kinahanglan dayon sa gamot.', symptoms: 'Bansot nga pagtubo. Ngitngit nga green o purple ang karaang dahon.' }, hil: { name: 'Phosphorus', cellular: 'Para sa enerhiya. Kinahanglan sa una para sa mga gamot.', symptoms: 'Wala nagadako. Ang daan nga dahon naga dark green ukon purple.' } } },
+            { id: 'k', symbol: 'K', type: 'Macro', color: '#ef4444', location: 'old', visualState: { oldBg: '#eab308', oldBorder: '#b45309', oldScorch: true, oldSpots: true }, translations: { en: { name: 'Potassium', cellular: 'Regulates stomata. Crucial for spikelet filling and stem strength.', symptoms: 'Yellowing or scorching at leaf margins (tips and edges) of older leaves, with necrotic spots.' }, tl: { name: 'Potassium', cellular: 'Nagpapatibay ng tangkay at nagpapasiksik sa butil.', symptoms: 'Paninilaw at pagkatuyo sa gilid at dulo ng lumang dahon, may mga patay na batik.' }, ceb: { name: 'Potassium', cellular: 'Nagpalig-on sa lawas ug nagpasolido sa lugas.', symptoms: 'Pagdilaw ug pagkalaya sa kilid sa karaang dahon, apil ang mga brown spots.' }, hil: { name: 'Potassium', cellular: 'Nagapakusog sang lawas kag nagapapuno sang uyas.', symptoms: 'Pagdalag kag pagkalaya sa higad sang daan nga dahon.' } } },
+            { id: 'ca', symbol: 'Ca', type: 'Macro', color: '#64748b', location: 'new', visualState: { newDistort: true, newBg: '#a3e635', terminalDeath: true }, translations: { en: { name: 'Calcium', cellular: 'Structural component of cell walls. Immobile in the plant.', symptoms: 'Distorted, hooked, or scorched NEW leaves. Stunted roots.' }, tl: { name: 'Calcium', cellular: 'Pampatibay ng cell wall. Hindi gumagalaw sa loob ng halaman.', symptoms: 'Pilo, kawit, o sunog na dulo ng mga BAGONG dahon.' }, ceb: { name: 'Calcium', cellular: 'Pampalig-on sa cell wall. Dili makalihok sa tanom.', symptoms: 'Piko o laya nga dulo sa mga BAG-ONG dahon.' }, hil: { name: 'Calcium', cellular: 'Pamakod sa cell wall. Indi makahulag.', symptoms: 'Kurti kaw-it ukon laya ang tumoy sang BAG-O nga dahon.' } } },
+            { id: 'mg', symbol: 'Mg', type: 'Macro', color: '#0ea5e9', location: 'old', visualState: { oldBg: '#fef08a', oldVeins: true }, translations: { en: { name: 'Magnesium', cellular: 'Central core of the chlorophyll molecule; essential for photosynthesis.', symptoms: 'Interveinal chlorosis (yellowing between veins) on older leaves while veins remain green.' }, tl: { name: 'Magnesium', cellular: 'Pinakagitna ng chlorophyll; mahalaga sa paggawa ng pagkain ng halaman.', symptoms: 'Naninilaw ang gitna ng mga ugat sa lumang dahon, pero berde pa rin ang mismong ugat.' }, ceb: { name: 'Magnesium', cellular: 'Pinakasentro sa chlorophyll; importante alang sa paghimo og pagkaon sa tanom.', symptoms: 'Pagdilaw taliwala sa mga ugat sa karaang dahon, apan green gihapon ang mismong ugat.' }, hil: { name: 'Magnesium', cellular: 'Sentro sang chlorophyll; importante sa paghimo sang pagkaon sang tanom.', symptoms: 'Pagdalag sa tunga sang mga ugat sa daan nga dahon, pero berde man gihapon ang ugat.' } } },
+            { id: 's', symbol: 'S', type: 'Macro', color: '#eab308', location: 'new', visualState: { newBg: '#fef08a', newBorder: '#eab308', midBg: '#a3e635', oldBg: '#15803d' }, translations: { en: { name: 'Sulfur', cellular: 'Constituent of amino acids. Stored in straw and translocated late.', symptoms: 'Pale green to yellow NEW leaves. Similar to N deficiency but appearing on new growth.' }, tl: { name: 'Sulfur', cellular: 'Kailangan para sa amino acids. Naiiwan sa tangkay bago lumipat sa butil.', symptoms: 'Maputlang berde hanggang dilaw sa BAGONG dahon. Parang kulang sa N pero nasa itaas.' }, ceb: { name: 'Sulfur', cellular: 'Alang sa amino acids. Pondo sa uhot usa pa mubalhin sa lugas.', symptoms: 'Luspad nga green o yellow sa BAG-ONG dahon. Parehas sa kulang sa N apan sa taas makita.' }, hil: { name: 'Sulfur', cellular: 'Kinahanglan sa amino acids. Ginatago sa uhot bag-o magsaylo sa uyas.', symptoms: 'Lapsaw nga berde ukon dalag sa BAG-O nga dahon. Daw kulang sa N pero sa babaw.' } } },
+            { id: 'zn', symbol: 'Zn', type: 'Micro', color: '#d97706', location: 'new', visualState: { newBg: '#dcfce7', newMottle: true, newRosette: true }, translations: { en: { name: 'Zinc', cellular: 'Activates growth hormones (auxins). Crucial in submerged paddy soils.', symptoms: 'Small, deformed ("rosetted") leaves, clustered growth, and mottling.' }, tl: { name: 'Zinc', cellular: 'Gumagawa ng growth hormones. Laging kulang sa bahaing palayan.', symptoms: 'Maliit at dikit-dikit na dahon ("rosette"). May tagpi-tagping dilaw.' }, ceb: { name: 'Zinc', cellular: 'Alang sa growth hormones. Kritikal pirmi sa bahaon nga basakan.', symptoms: 'Gagmay ug tapok-tapok nga dahon ("rosette"). Lahi-lahi og kolor.' }, hil: { name: 'Zinc', cellular: 'Nagahimo hormones. Permi kulang sa palayan nga may tubig.', symptoms: 'Magamay kag tingob nga dahon. May mga dalag nga pat-ak.' } } },
+            { id: 'fe', symbol: 'Fe', type: 'Micro', color: '#78716c', location: 'new', visualState: { newBg: '#fef08a', newVeinsW: true }, translations: { en: { name: 'Iron', cellular: 'Required for chlorophyll synthesis and electron transport.', symptoms: 'Pronounced interveinal chlorosis on young leaves. Leaf may turn white.' }, tl: { name: 'Iron', cellular: 'Kailangan sa paggawa ng chlorophyll.', symptoms: 'Dilaw sa pagitan ng mga ugat ng bagong dahon. Minsan nagiging puti.' }, ceb: { name: 'Iron', cellular: 'Para buhaton ang chlorophyll.', symptoms: 'Pagdilaw sa tunga sa ugat sa bag-ong dahon. Usahay muputi na.' }, hil: { name: 'Iron', cellular: 'Para sa chlorophyll.', symptoms: 'Dalag sa tunga sang ugat sang bag-o nga dahon. Kung kis-a nagaputi.' } } },
+            { id: 'si', symbol: 'Si', type: 'Micro', color: '#94a3b8', location: 'new', visualState: { newWilt: true, midWilt: true, oldWilt: true }, translations: { en: { name: 'Silicon', cellular: 'Important for structural strength, upright leaves, and resistance to lodging.', symptoms: 'Leaves are soft and droopy. Highly susceptible to diseases and lodging.' }, tl: { name: 'Silicon', cellular: 'Nagpapatibay ng halaman, nagpapatayo ng dahon, at panlaban sa pagdapa.', symptoms: 'Malambot at nakalaylay ang dahon. Madaling kapitan ng sakit at madaling dumapa.' }, ceb: { name: 'Silicon', cellular: 'Nagpalig-on sa lawas ug dahon sa tanom, proteksyon batok sa pagkatumba.', symptoms: 'Luyah ug gakatagak ang dahon. Daling masakit ug matumba ang humay.' }, hil: { name: 'Silicon', cellular: 'Pamakod sang tanom kag dahon, pang-amlig batok sa pagkatumba.', symptoms: 'Malum-ok kag nagalaylay ang dahon. Madali magmasakit kag matumba ang palay.' } } },
+            { id: 'mn', symbol: 'Mn', type: 'Micro', color: '#f43f5e', location: 'new', visualState: { newBg: '#fef08a', newVeins: true, newSpots: true }, translations: { en: { name: 'Manganese', cellular: 'Splits water molecules during photosynthesis.', symptoms: 'Interveinal chlorosis on young leaves, often accompanied by necrotic spots.' }, tl: { name: 'Manganese', cellular: 'Tumutulong sa paghihiwalay ng tubig tuwing photosynthesis.', symptoms: 'Naninilaw ang gitna ng mga ugat sa bagong dahon, may kasamang patay na batik.' }, ceb: { name: 'Manganese', cellular: 'Mutabang og buak sa tubig panahon sa photosynthesis.', symptoms: 'Pagdilaw taliwala sa ugat sa bag-ong dahon, inubanan og mga patay nga spots.' }, hil: { name: 'Manganese', cellular: 'Nagabulig pihak sang tubig sa tion sang photosynthesis.', symptoms: 'Pagdalag sa tunga sang ugat sang bag-o nga dahon, may upod nga patay nga pat-ak.' } } },
+            { id: 'b', symbol: 'B', type: 'Micro', color: '#ec4899', location: 'new', visualState: { terminalDeath: true, newDistort: true, newBg: '#dcfce7' }, translations: { en: { name: 'Boron', cellular: 'Essential for cell wall formation and pollen germination.', symptoms: 'Death of terminal buds, distorted young leaves. Leads to empty panicles.' }, tl: { name: 'Boron', cellular: 'Kailangan para mabuo ang cell wall at pagtubo ng pollen.', symptoms: 'Namatay ang usbong, kulubot ang bagong dahon. Nagdudulot ng walang lamang uhay.' }, ceb: { name: 'Boron', cellular: 'Para maporma ang cell wall ug muturok ang pollen.', symptoms: 'Namatay ang putot, gubaon ang bag-ong dahon. Hinungdan sa walay sulod nga uhay.' }, hil: { name: 'Boron', cellular: 'Para mahimo ang cell wall kag magtubo ang pollen.', symptoms: 'Nagakapatay ang usbong, kurong ang bag-o nga dahon. Rason sang wala unod nga uyas.' } } },
+            { id: 'cu', symbol: 'Cu', type: 'Micro', color: '#f59e0b', location: 'new', visualState: { newWilt: true, newBg: '#fef08a', terminalDeath: true }, translations: { en: { name: 'Copper', cellular: 'Involved in photosynthesis, respiration, and protein metabolism.', symptoms: 'Stunted growth, dieback of shoot tips, and yellowing/wilting leaves.' }, tl: { name: 'Copper', cellular: 'Kailangan sa photosynthesis at pagproseso ng protina.', symptoms: 'Bansot, natutuyo ang dulo ng halaman, naninilaw at nalalanta ang dahon.' }, ceb: { name: 'Copper', cellular: 'Apil sa photosynthesis ug paghilis sa protina.', symptoms: 'Bansot, nangamatay ang dulo sa tanom, gadilaw ug galaya nga dahon.' }, hil: { name: 'Copper', cellular: 'Para sa photosynthesis kag pagproseso sang protina.', symptoms: 'Wala nagadako, nagakapatay ang punta sang tanom, nagadalag kag nagakalaya nga dahon.' } } },
+            { id: 'mo', symbol: 'Mo', type: 'Micro', color: '#14b8a6', location: 'old', visualState: { oldBg: '#fef08a', oldWilt: true, midWilt: true }, translations: { en: { name: 'Molybdenum', cellular: 'Needed to convert nitrates to amino acids.', symptoms: 'Pale green to yellow leaves (similar to N), often with rolled margins.' }, tl: { name: 'Molybdenum', cellular: 'Kailangan upang maging amino acids ang nitrates.', symptoms: 'Maputlang berde o dilaw na dahon (parang kulang sa N), kadalasan ay nakarolyo ang gilid.' }, ceb: { name: 'Molybdenum', cellular: 'Gikinahanglan aron mahimong amino acids ang nitrates.', symptoms: 'Luspad nga green o yellow nga dahon (parehas sa N), kasagaran ga-rolyo ang kilid.' }, hil: { name: 'Molybdenum', cellular: 'Kinahanglan para mangin amino acids ang nitrates.', symptoms: 'Lapsaw nga berde o dalag nga dahon (daw N), kalabanan nagakurong ang higad.' } } }
+        ];
+
+        // --- NEW: EXTENDED BIOTIC THREATS DATA ---
+        const bioticThreats = [
+            // DISEASES
+            { id: 'bio-blb', type: 'disease', icon: '🦠',
+              translations: {
+                  en: { name: 'Bacterial Leaf Blight (BLB)', cause: 'Bacteria (Xanthomonas oryzae)', dam: 'Kresek (wilting seedling). Water-soaked to yellow-orange striped lesions. Bacterial ooze.', mgt: 'Avoid excess N fertilizer. Plant resistant varieties. Practice synchronous planting.' },
+                  tl: { name: 'Bacterial Leaf Blight (BLB)', cause: 'Bakterya (Xanthomonas oryzae)', dam: 'Kresek o pagkalanta ng punla. Nagtutubig na dilaw-kahel na guhit sa dahon. May lumalabas na dagta.', mgt: 'Iwasan ang sobrang N. Magtanim ng matibay na binhi. Sabayang pagtatanim.' },
+                  ceb: { name: 'Bacterial Leaf Blight (BLB)', cause: 'Bakterya (Xanthomonas oryzae)', dam: 'Kresek (pagkalaya sa semilya). Dilaw-orange nga linya sa dahon nga murag basa. Adunay dugos.', mgt: 'Likayi ang sobrang abono (N). Pagtanom og resistant nga binhi. Dungan nga pagtanom.' },
+                  hil: { name: 'Bacterial Leaf Blight (BLB)', cause: 'Bakterya (Xanthomonas oryzae)', dam: 'Kresek (pagkalaya). Dalag-orange nga kurit sa dahon nga daw basa. May naga-agas nga duga.', mgt: 'Likawan ang sobra nga N. Magtanom sang mabakod nga binhi. Dungan nga pagtanom.' }
+              }
+            },
+            { id: 'bio-tungro', type: 'disease', icon: '🦗',
+              translations: {
+                  en: { name: 'Tungro Virus', cause: 'Viruses (RTBV & RTSV) via Green Leafhopper', dam: 'Mottled young leaves. Older leaves turn yellow to yellow-orange. Stunted growth.', mgt: 'Remove infected plants early. Fallow period of at least 1 month to reduce GLH host. Destroy stubbles.' },
+                  tl: { name: 'Tungro', cause: 'Virus dala ng Green Leafhopper (Ngusong palaka)', dam: 'Tagpi-tagping bagong dahon. Dilaw/kahel na lumang dahon. Bansot na palay.', mgt: 'Bunutin agad ang may sakit. Ipahinga ang lupa (fallow) ng 1 buwan. Sunugin o araruhin ang dayami.' },
+                  ceb: { name: 'Tungro', cause: 'Virus gikan sa Green Leafhopper', dam: 'Lahi-lahi og kolor ang bag-ong dahon. Yellow-orange ang karaang dahon. Bansot ang tanom.', mgt: 'Ibut-ik dayon ang dunay sakit. Papahuwaya ang yuta og 1 bulan. Guba-a ang mga tuod.' },
+                  hil: { name: 'Tungro', cause: 'Virus halin sa Green Leafhopper', dam: 'Pat-ak pat-ak nga bag-o nga dahon. Dalag ukon orange nga daan nga dahon. Bansot nga tanom.', mgt: 'Panggabuton ang may sakit. Pahuwayan ang duta sang 1 ka bulan. Gubaon ang mga tuod/uhot.' }
+              }
+            },
+            { id: 'bio-blast', type: 'disease', icon: '🍄',
+              translations: {
+                  en: { name: 'Rice Blast', cause: 'Fungus (Pyricularia oryzae)', dam: 'Leaf blast (diamond-shaped lesions). Node blast. Panicle blast (neck rot).', mgt: 'Flood field if possible. Early sowing. Avoid high nitrogen. Destroy infected crop residues.' },
+                  tl: { name: 'Rice Blast (Sakit sa Uhay/Dahon)', cause: 'Fungus (Pyricularia oryzae)', dam: 'Hugis diyamanteng sugat sa dahon. Nangingitim na buko. Nabubulok ang leeg ng uhay.', mgt: 'Patubigan ang bukid. Maagang pagtatanim. Iwasan ang sobrang N. Sirain ang apektadong dayami.' },
+                  ceb: { name: 'Rice Blast', cause: 'Fungus (Pyricularia oryzae)', dam: 'Pormang dyamante nga samad sa dahon. Ngitngit nga buko. Nangadunot ang liog sa uhay.', mgt: 'Baha-i ang basakan kung mahimo. Sayo nga pagtanom. Likayi ang taas nga N.' },
+                  hil: { name: 'Rice Blast', cause: 'Fungus (Pyricularia oryzae)', dam: 'Kurti dyamante nga pat-ak sa dahon. Nagaitom nga buko. Nagakadunot ang liog sang uyas.', mgt: 'Patubigan ang bukid. Temprano nga pagsab-og. Likawan ang sobra nga N. Araduhon ang uhot.' }
+              }
+            },
+            { id: 'bio-sheath', type: 'disease', icon: '🍄',
+              translations: {
+                  en: { name: 'Sheath Blight', cause: 'Soil-borne Fungus (Rhizoctonia solani)', dam: 'Oval gray spots with black-brown margins on leaf sheath. Impaired panicle exsertion.', mgt: 'Drain field for a few days at max tillering. Follow recommended plant spacing.' },
+                  tl: { name: 'Sheath Blight', cause: 'Fungus sa Lupa (Rhizoctonia solani)', dam: 'Oval na abong batik na may itim na gilid sa tangkay ng dahon. Hindi makalabas ang uhay.', mgt: 'Patuyuin ang bukid sa max tillering. Sundin ang tamang agwat ng pagtatanim.' },
+                  ceb: { name: 'Sheath Blight', cause: 'Fungus sa Yuta (Rhizoctonia solani)', dam: 'Oval nga gray spots nga naay itom sa kilid diha sa palwa. Dili makagawas ang uhay.', mgt: 'Paugha ang basakan sa max tillering. Sunda ang saktong gilay-on sa pagtanom.' },
+                  hil: { name: 'Sheath Blight', cause: 'Fungus sa Duta (Rhizoctonia solani)', dam: 'Oval nga gray nga pat-ak sa palwa nga may itom sa higad. Indi makaguwa ang uyas.', mgt: 'Pamalaha ang basakan sa max tillering. Sundon ang insakto nga distansya sa pagtanom.' }
+              }
+            },
+            
+            // PESTS
+            { id: 'bio-borer', type: 'pest', icon: '🐛',
+              translations: {
+                  en: { name: 'Stem Borer', cause: 'Moth Larvae (Scirpophaga spp.)', dam: 'Deadheart (drying of central tiller) in vegetative stage. Whitehead (empty, white panicles) in reproductive stage.', mgt: 'Conserve natural enemies (wasps/spiders). Synchronous planting. Harvest at ground level.' },
+                  tl: { name: 'Stem Borer (Aksip)', cause: 'Uod ng gamugamo', dam: 'Deadheart (patay at tuyong gitnang supling). Whitehead (puti at walang lamang uhay).', mgt: 'Pangalagaan ang mga gagamba at kulisap na kalaban nito. Sabayang pagtatanim. Mag-ani nang sagad sa lupa.' },
+                  ceb: { name: 'Stem Borer', cause: 'Ulod sa gamugamo', dam: 'Deadheart (uga ang tunga nga dahon). Whitehead (puti ug walay sulod nga uhay).', mgt: 'Panalipdi ang mga lawalawa/wasps. Dungan nga pagtanom. I-harvest sagad sa yuta.' },
+                  hil: { name: 'Stem Borer (Tamasok)', cause: 'Ulod sang sapat-sapat', dam: 'Deadheart (uga ang tunga nga dahon). Whitehead (puti kag wala unod nga uyas).', mgt: 'Amligan ang mga damang. Dungan nga pagtanom. Mag-ani lapit sa duta.' }
+              }
+            },
+            { id: 'bio-kuhol', type: 'pest', icon: '🐌',
+              translations: {
+                  en: { name: 'Golden Apple Snail', cause: 'Pomacea canaliculata', dam: 'Missing hills. Floating leaf fragments. Snails eat young rice seedlings completely.', mgt: 'Handpicking during early morning. Maintain shallow water (2-3cm). Use duck pasturing.' },
+                  tl: { name: 'Golden Kuhol', cause: 'Pomacea canaliculata', dam: 'Mga bakanteng taniman. Lumulutang na piraso ng dahon. Kinakain ang mga batang punla.', mgt: 'Pulutin ang kuhol sa umaga. Panatilihing mababaw ang tubig. Gumamit ng pato (duck pasturing).' },
+                  ceb: { name: 'Golden Kuhol', cause: 'Pomacea canaliculata', dam: 'Nangawala nga semilya. Naglutaw nga mga dahon. Ginakaon ang batan-ong humay.', mgt: 'Panguhaon kada buntag. Pababaw-i ang tubig (2-3cm). Pabuhi-i og pato ang basakan.' },
+                  hil: { name: 'Golden Kuhol', cause: 'Pomacea canaliculata', dam: 'Wala na sing tanom. Nagalutaw nga mga dahon. Ginakaon ang bata nga palay.', mgt: 'Punuton sa aga. Pababaw-an ang tubig. Mag-alaga sang pato sa basakan.' }
+              }
+            },
+            { id: 'bio-bph', type: 'pest', icon: '🪲',
+              translations: {
+                  en: { name: 'Brown Planthopper (BPH)', cause: 'Insect (Nilaparvata lugens)', dam: 'Causes Hopperburn (drying and browning of patches of plants). Transmits grassy stunt and ragged stunt virus.', mgt: 'Avoid excessive nitrogen. Use resistant varieties. Drain field for 3-4 days to reduce numbers.' },
+                  tl: { name: 'Brown Planthopper', cause: 'Insekto (Nilaparvata lugens)', dam: 'Hopperburn (natutuyo at nagiging kulay kape ang palay na parang nasunog). Nagdadala ng virus.', mgt: 'Iwasan ang sobrang N. Gumamit ng matibay na binhi. Tuyuin ang palayan ng 3-4 na araw.' },
+                  ceb: { name: 'Brown Planthopper (Dangan)', cause: 'Insekto (Nilaparvata lugens)', dam: 'Hopperburn (mauga ug ma-brown ang tanom nga murag nasunog). Magdala og virus sa humay.', mgt: 'Likayi ang sobrang abono nga N. Gamit og lig-on nga binhi. Paugha ang basakan sulod sa 3-4 ka adlaw.' },
+                  hil: { name: 'Brown Planthopper (Kupang)', cause: 'Insekto (Nilaparvata lugens)', dam: 'Hopperburn (nagakagango kag nagabrown ang tanom nga daw nasunog). Nagadala sang virus.', mgt: 'Likawan ang sobra nga N. Maggamit sang mabakod nga binhi. Pamalaha ang duta sang 3-4 ka adlaw.' }
+              }
+            },
+            { id: 'bio-ricebug', type: 'pest', icon: '🦟',
+              translations: {
+                  en: { name: 'Rice Bug', cause: 'Insect (Leptocorisa oratorius)', dam: 'Sucks sap from developing grains during milking stage. Causes empty or discolored grains.', mgt: 'Eliminate grassy weeds (alternate hosts). Synchronous planting. Apply contact insecticides if severe.' },
+                  tl: { name: 'Atangya (Rice Bug)', cause: 'Insekto (Leptocorisa oratorius)', dam: 'Sinisipsip ang katas ng butil habang naglilihi. Nagiging blangko o nangingitim ang mga butil.', mgt: 'Linisin ang mga damo sa paligid. Sabayang pagtatanim. Gumamit ng pamatay insekto kung malala.' },
+                  ceb: { name: 'Tiyangaw (Rice Bug)', cause: 'Insekto (Leptocorisa oratorius)', dam: 'Suypon ang duga sa lugas panahon sa paggatas. Moresulta sa walay sulod o itom nga lugas.', mgt: 'Pang-ibta ang sagbot sa palibot. Dungan nga pagtanom. Pag-spray og insecticide kung grabe na.' },
+                  hil: { name: 'Tiyangaw (Rice Bug)', cause: 'Insekto (Leptocorisa oratorius)', dam: 'Ginasuyop ang duga sang uyas. Nagadala sang bakante ukon itom nga mga uyas.', mgt: 'Tinluan ang palibot sang hilamon. Dungan nga pagtanom. Mag-spray sang insektsidyo kung kinahanglan gid.' }
+              }
+            },
+            { id: 'bio-leaffolder', type: 'pest', icon: '🐛',
+              translations: {
+                  en: { name: 'Rice Leaffolder', cause: 'Moth Larvae (Cnaphalocrocis medinalis)', dam: 'Folds leaves longitudinally and scrapes tissue, leaving white streaks. Reduces photosynthesis.', mgt: 'Usually recovers naturally if not severe. Avoid excess N. Conserve natural enemies (wasps).' },
+                  tl: { name: 'Rice Leaffolder (Mambibilot)', cause: 'Uod ng gamugamo', dam: 'Tinitiklop ang dahon at kinakain ang loob, nag-iiwan ng puting guhit. Bumababa ang photosynthesis.', mgt: 'Madalas ay nakakabawi ang halaman kung di malala. Iwasan ang sobrang N. Pangalagaan ang natural na kaaway.' },
+                  ceb: { name: 'Tigpilop og Dahon (Leaffolder)', cause: 'Ulod sa gamugamo', dam: 'Piluon ang dahon ug kan-on ang unod, magbilin og puti nga linya. Mupaubos sa photosynthesis.', mgt: 'Kasagaran maka-recover ra ang tanom. Likayi ang sobrang N. Panalipdi ang mga wasps.' },
+                  hil: { name: 'Manugpilop Dahon', cause: 'Ulod sang sapat-sapat', dam: 'Ginapilop ang dahon kag ginakaon ang unod. Nagabilin sang puti nga kurit nga nakakabuhin sa pagdako.', mgt: 'Maka-rekober man lang ang tanom. Likawan ang sobra nga N. Amligan ang natural nga kontra (wasps).' }
+              }
+            },
+            { id: 'bio-rat', type: 'pest', icon: '🐀',
+              translations: {
+                  en: { name: 'Field Rats', cause: 'Rodents (Rattus spp.)', dam: 'Cuts stems and eats developing or mature grains. Can destroy entire patches of the field overnight.', mgt: 'Community rat campaigns (blanket control). Clean surroundings. Rat traps and bait stations.' },
+                  tl: { name: 'Daga sa Bukid', cause: 'Daga (Rattus spp.)', dam: 'Pinuputol ang tangkay at kinakain ang butil. Kayang sirain ang malaking bahagi ng palayan sa gabi.', mgt: 'Bayanihan sa paghuli ng daga. Linisin ang paligid (tanggalan ng lungga). Gumamit ng bitag at lason.' },
+                  ceb: { name: 'Ilaga sa Basakan', cause: 'Ilaga (Rattus spp.)', dam: 'Putlon ang puno ug kan-on ang lugas. Kayang gub-on ang dakong bahin sa basakan sa usa ka gabii.', mgt: 'Bayanihan batok ilaga. Limpyohi ang palibot. Paggamit og lit-ag ug hilo sa mga bait stations.' },
+                  hil: { name: 'Ilaga sa Uma', cause: 'Ilaga (Rattus spp.)', dam: 'Ginapang-utod ang lawas kag ginakaon ang uyas. Makaguba sang dako nga porsyento sang patubas tuig-tuig.', mgt: 'Bayanihan sa pagdakop ilaga. Tinluan ang palibot agud madula ang ila ginatagoan. Magbutang sang siod.' }
+              }
+            },
+
+            // WEEDS
+            { id: 'bio-weed-grass', type: 'weed', icon: '🌾',
+              translations: {
+                  en: { name: 'Grassy Weeds (Barnyard Grass)', cause: 'Echinochloa species', dam: 'Competes heavily for Nitrogen and sunlight. Looks identical to rice in early stages.', mgt: 'Thorough land preparation. Proper water management (early flooding limits growth). Manual weeding.' },
+                  tl: { name: 'Bayakibok / Telebisyon', cause: 'Echinochloa species', dam: 'Inaagaw ang Nitrogen at araw. Kamukhang-kamukha ng palay habang maliit.', mgt: 'Maayos na paghahanda ng lupa. Tamang patubig (napipigilan ang damo ng tubig). Mano-manong paggamas.' },
+                  ceb: { name: 'Echinochloa (Sagbot nga Balili)', cause: 'Echinochloa species', dam: 'Mangilog og Nitrogen ug adlaw. Parehas gyud og hitsura sa humay kung bata pa.', mgt: 'Saktong pag-andam sa yuta. Sakto nga pagtubig (ang tubig mupugong sa sagbot). Panggabot (weeding).' },
+                  hil: { name: 'Echinochloa (Hilamon nga Daw Palay)', cause: 'Echinochloa species', dam: 'Nagaintra sa Nitrogen kag adlaw. Daw palay gid ang hitsura kung gamay pa.', mgt: 'Insakto nga pag-arado. Insakto nga patubig. Panggabot gid kung kinahanglan.' }
+              }
+            },
+            { id: 'bio-weed-sedge', type: 'weed', icon: '🌱',
+              translations: {
+                  en: { name: 'Sedges (e.g. Nutsedge)', cause: 'Cyperus species (e.g., C. rotundus)', dam: 'Aggressive competition for nutrients and space. Tough triangular stems and underground tubers are hard to control.', mgt: 'Manual weeding early in the season. Apply pre-emergence herbicides. Maintain proper flooding.' },
+                  tl: { name: 'Mutha / Tiribuhan (Sedges)', cause: 'Damo (Cyperus spp.)', dam: 'Mahigpit na kaagaw sa sustansya. May tatsulok na tangkay at may laman sa ilalim na mahirap puksain.', mgt: 'Mano-manong pagbunot habang maliit. Gumamit ng pre-emergence herbicide. Tamang pagbabaha.' },
+                  ceb: { name: 'Sedges (Sudsud / Busikad)', cause: 'Sagbot (Cyperus spp.)', dam: 'Kusog mangilog og sustansiya. Gahi ug triyanggulo ang lawas, lisod pukanon tungod sa unod sa ilalom.', mgt: 'Pang-ibta mintras gamay pa. Paggamit og pre-emergence herbicide. Saktong pagbaha sa basakan.' },
+                  hil: { name: 'Sedges (Mutha / Sudsud)', cause: 'Hilamon (Cyperus spp.)', dam: 'Mabaskog mag-agaw sang sustansiya. Matig-a kag triyanggulo ang lawas nga kabudlay patyon.', mgt: 'Gabuton mintras gamay. Mag-spray sang pangpatay hilamon nga pre-emergence. Insakto nga patubig.' }
+              }
+            },
+            { id: 'bio-weed-broadleaf', type: 'weed', icon: '🌿',
+              translations: {
+                  en: { name: 'Broadleaf Weeds', cause: 'Monochoria, Sphenoclea spp.', dam: 'Large leaves block sunlight from reaching young rice plants. Competes vigorously for soil nitrogen.', mgt: 'Good land preparation (puddling). Timely flooding limits broadleaf germination. Specific herbicide application.' },
+                  tl: { name: 'Lapad-dahon na Damo', cause: 'Gabi-gabihan, atbp.', dam: 'Tinatakpan ang araw para sa palay dahil sa malalapad na dahon. Kaagaw nang husto sa Nitrogen.', mgt: 'Maayos na pag-aararo at paglilinang (puddling). Tamang pagbabaha. Paggamit ng akmang herbicide.' },
+                  ceb: { name: 'Lapad-dahon nga Sagbot', cause: 'Gabi-gabi, ug uban pa', dam: 'Takpan ang adlaw gikan sa tanom tungod sa lapad nga dahon. Mangilog gayud og Nitrogen.', mgt: 'Tarungon og arado (puddling). Saktong pagtubig aron di moturok. Paggamit og tukma nga herbicide.' },
+                  hil: { name: 'Lapad-dahon nga Hilamon', cause: 'Gabi-gabi, etc.', dam: 'Ginapunggan ang adlaw bangud sa malapad nga dahon. Naga-agaw gid sang Nitrogen sa duta.', mgt: 'Insakto nga pag-arado. Insakto nga patubig agud hindi magtubo. Paggamit sang herbicide.' }
+              }
+            }
+        ];
+
+        // --- Core UI Update Function ---
+        function setLanguage(lang) {
+            currentLang = lang;
+            
+            // Update Fixed UI Strings
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (i18n[lang][key]) el.innerHTML = i18n[lang][key];
+            });
+
+            // Update Chart
+            if (myChart) {
+                myChart.data.labels = i18n[lang].chart_labels;
+                myChart.update();
+            }
+
+            // Re-render Dynamic Sections
+            initTimeline();
+            const activeExp = document.querySelector('#explorer .filter-btn.active-filter')?.id.replace('btn-', '') || 'all';
+            renderExplorerList(activeExp);
+            
+            const activeBio = document.querySelector('#biotic .bio-filter-btn.bg-rose-600')?.id.replace('bio-btn-', '') || 'all';
+            renderBioticList(activeBio);
+
+            const checkedLoc = document.querySelector('input[name="loc-filter"]:checked');
+            renderDiagButtons(checkedLoc ? checkedLoc.value : null);
+
+            document.getElementById('lang-dropdown').classList.add('hidden');
+        }
+
+        // Language Dropdown Events
+        const langBtn = document.getElementById('lang-btn');
+        const langDropdown = document.getElementById('lang-dropdown');
+        langBtn.addEventListener('click', () => langDropdown.classList.toggle('hidden'));
+        
+        document.querySelectorAll('.lang-option').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.getElementById('current-lang-text').textContent = e.target.textContent;
+                setLanguage(e.target.dataset.lang);
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!langBtn.contains(e.target) && !langDropdown.contains(e.target)) langDropdown.classList.add('hidden');
+        });
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            initTimeline();
+            renderExplorerList();
+            renderBioticList();
+            renderDiagButtons(); 
+            
+            document.getElementById('btn-all').click();
+            document.getElementById('bio-btn-all').click();
+            setTimeout(() => { document.querySelector('#nutrient-list button')?.click(); }, 100);
+        });
+
+        // --- Chart ---
+        function initChart() {
+            const ctx = document.getElementById('uptakeChart').getContext('2d');
+            myChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: i18n[currentLang].chart_labels,
+                    datasets: [{
+                        data: [100, 90, 25, 20, 10, 2],
+                        backgroundColor: [ '#10b981', '#ef4444', '#8b5cf6', '#0ea5e9', '#eab308', '#d97706' ],
+                        borderWidth: 2, borderColor: '#f8fafc'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+            });
+        }
+
+        // --- Timeline ---
+        function initTimeline() {
+            const container = document.getElementById('timeline-container');
+            const activeNodeId = container.querySelector('.timeline-node.active')?.dataset.id || growthStages[0].id;
+            container.innerHTML = '';
+            
+            growthStages.forEach((stage) => {
+                const node = document.createElement('div');
+                node.className = `timeline-node flex items-start gap-4 lg:gap-6 cursor-pointer group ${stage.id === activeNodeId ? 'active' : ''}`;
+                node.dataset.id = stage.id;
+                
+                node.innerHTML = `
+                    <div class="node-circle w-10 h-10 rounded-full bg-white border-4 border-stone-300 flex items-center justify-center text-lg shadow-sm transition-all duration-300 relative z-10 group-hover:border-emerald-400">
+                        ${stage.icon}
+                    </div>
+                    <div class="pt-1">
+                        <div class="text-[10px] lg:text-xs font-bold text-stone-400 uppercase tracking-wider mb-1">${stage.translations[currentLang].time}</div>
+                        <h4 class="text-sm lg:text-lg font-bold text-stone-700 group-hover:text-emerald-700 transition-colors">${stage.translations[currentLang].title}</h4>
+                    </div>
+                `;
+                
+                node.onclick = () => selectTimelinePhase(stage, node);
+                container.appendChild(node);
+                
+                if(stage.id === activeNodeId) selectTimelinePhase(stage, node);
+            });
+        }
+
+        function selectTimelinePhase(stage, nodeElement) {
+            document.querySelectorAll('.timeline-node').forEach(n => n.classList.remove('active'));
+            nodeElement.classList.add('active');
+
+            document.getElementById('phase-time').textContent = stage.translations[currentLang].time;
+            document.getElementById('phase-time').className = `inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-4 ${stage.bg} ${stage.color.split(' ')[1]}`;
+            
+            document.getElementById('phase-title').textContent = stage.translations[currentLang].title;
+            document.getElementById('phase-focus').textContent = stage.translations[currentLang].focus;
+            document.getElementById('phase-need').textContent = stage.translations[currentLang].need;
+            document.getElementById('phase-action').textContent = stage.translations[currentLang].action;
+            document.getElementById('phase-icon-bg').textContent = stage.icon;
+        }
+
+        // --- Nutrients Explorer ---
+        const explorerList = document.getElementById('nutrient-list');
+        function renderExplorerList(filterType = 'all') {
+            const activeId = document.querySelector('#nutrient-list .bg-white')?.dataset.id;
+            explorerList.innerHTML = '';
+            const filtered = nutrients.filter(n => filterType === 'all' || n.type.toLowerCase() === filterType);
+            
+            filtered.forEach(nut => {
+                const btn = document.createElement('button');
+                btn.className = `w-full text-left px-4 py-3 rounded-xl border transition-all flex items-center gap-4 group ${activeId === nut.id ? 'bg-white border-stone-200 shadow-sm' : 'border-transparent hover:bg-stone-50 hover:border-stone-200'}`;
+                btn.dataset.id = nut.id;
+                btn.onclick = () => showDetail(nut.id, btn);
+                
+                const typeColor = nut.type === 'Macro' ? 'text-emerald-700 bg-emerald-100' : 'text-indigo-700 bg-indigo-100';
+
+                btn.innerHTML = `
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center font-black text-white text-lg shadow-inner group-hover:scale-105 transition-transform shrink-0" style="background-color: ${nut.color}">
+                        ${nut.symbol}
+                    </div>
+                    <div class="flex-grow">
+                        <div class="font-bold text-stone-800 text-base lg:text-lg leading-tight group-hover:text-emerald-700">${nut.translations[currentLang].name}</div>
+                        <div class="text-[10px] font-bold uppercase ${typeColor} inline-block px-1.5 py-0.5 rounded mt-1">${i18n[currentLang]['btn_' + nut.type.toLowerCase()]}</div>
+                    </div>
+                `;
+                explorerList.appendChild(btn);
+                if(activeId === nut.id) showDetail(nut.id, btn);
+            });
+        }
+
+        function showDetail(id, btnElement) {
+            const nut = nutrients.find(n => n.id === id);
+            if(!nut) return;
+
+            document.querySelectorAll('#nutrient-list button').forEach(b => {
+                b.classList.remove('bg-white', 'border-stone-200', 'shadow-sm');
+                b.classList.add('border-transparent');
+            });
+            btnElement.classList.add('bg-white', 'border-stone-200', 'shadow-sm');
+            btnElement.classList.remove('border-transparent');
+
+            const sym = document.getElementById('detail-symbol');
+            sym.textContent = nut.symbol; sym.style.backgroundColor = nut.color;
+            document.getElementById('detail-name').textContent = nut.translations[currentLang].name;
+            
+            const typeBadge = document.getElementById('detail-type');
+            typeBadge.textContent = i18n[currentLang]['btn_' + nut.type.toLowerCase()];
+            typeBadge.className = `px-3 py-1 rounded-md text-xs font-bold tracking-widest uppercase shadow-sm ${nut.type === 'Macro' ? 'bg-emerald-500 text-white' : 'bg-indigo-500 text-white'}`;
+
+            document.getElementById('detail-cellular').innerHTML = nut.translations[currentLang].cellular;
+            document.getElementById('detail-symptoms').textContent = nut.translations[currentLang].symptoms;
+            document.getElementById('detail-location').textContent = nut.location === 'old' ? i18n[currentLang].loc_old : i18n[currentLang].loc_new;
+        }
+
+        document.querySelectorAll('#explorer .filter-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('#explorer .filter-btn').forEach(b => {
+                    b.classList.remove('bg-white', 'text-stone-800', 'shadow-sm', 'border', 'border-stone-200', 'active-filter');
+                    b.classList.add('text-stone-600', 'border-transparent');
+                });
+                e.target.classList.add('bg-white', 'text-stone-800', 'shadow-sm', 'border', 'border-stone-200', 'active-filter');
+                e.target.classList.remove('text-stone-600', 'border-transparent');
+                renderExplorerList(e.target.id.replace('btn-', ''));
+            });
+        });
+
+        // --- Biotic Threats Grid ---
+        function renderBioticList(filterType = 'all') {
+            const grid = document.getElementById('biotic-grid');
+            grid.innerHTML = '';
+            
+            const filtered = bioticThreats.filter(b => filterType === 'all' || b.type === filterType);
+            
+            filtered.forEach(bio => {
+                const t = bio.translations[currentLang];
+                
+                const card = document.createElement('div');
+                card.className = 'bg-white p-6 rounded-2xl shadow-sm border border-rose-200 flex flex-col hover:shadow-md transition-shadow';
+                card.innerHTML = `
+                    <div class="flex items-center gap-4 mb-4 pb-4 border-b border-rose-50">
+                        <div class="text-4xl bg-rose-50 w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 border border-rose-100">${bio.icon}</div>
+                        <div>
+                            <h3 class="font-bold text-stone-800 text-lg leading-tight">${t.name}</h3>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-rose-600 mt-1 block">${bio.type}</span>
+                        </div>
+                    </div>
+                    <div class="space-y-4 flex-grow">
+                        <div>
+                            <span class="text-xs font-bold text-stone-400 uppercase tracking-widest block mb-1">${i18n[currentLang].bio_lbl_cause}</span>
+                            <span class="text-sm font-semibold text-stone-700">${t.cause}</span>
+                        </div>
+                        <div class="bg-amber-50/50 p-3 rounded-xl border border-amber-100">
+                            <span class="text-xs font-bold text-amber-700 uppercase tracking-widest block mb-1">${i18n[currentLang].bio_lbl_dam}</span>
+                            <span class="text-sm text-stone-700 leading-relaxed">${t.dam}</span>
+                        </div>
+                        <div class="bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">
+                            <span class="text-xs font-bold text-emerald-700 uppercase tracking-widest block mb-1">${i18n[currentLang].bio_lbl_mgt}</span>
+                            <span class="text-sm text-stone-700 leading-relaxed">${t.mgt}</span>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        document.querySelectorAll('.bio-filter-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.bio-filter-btn').forEach(b => {
+                    b.classList.remove('bg-rose-600', 'text-white', 'shadow-sm');
+                    b.classList.add('bg-white', 'text-rose-600');
+                });
+                e.target.classList.add('bg-rose-600', 'text-white', 'shadow-sm');
+                e.target.classList.remove('bg-white', 'text-rose-600');
+                renderBioticList(e.target.id.replace('bio-btn-', ''));
+            });
+        });
+
+        // --- Diagnostic Visualizer ---
+        const diagBtnContainer = document.getElementById('diag-btn-container');
+        const visualizerLabel = document.getElementById('visualizer-label');
+        
+        const els = {
+            tBud: document.getElementById('terminal-bud'), stUp: document.getElementById('stem-upper'),
+            nl: document.getElementById('leaf-new-l'), nr: document.getElementById('leaf-new-r'),
+            ml: document.getElementById('leaf-mid-l'), or: document.getElementById('leaf-old-r'), ol: document.getElementById('leaf-old-l')
+        };
+        const overlays = {
+            nlVeins: document.getElementById('leaf-new-l-veins'), nrVeins: document.getElementById('leaf-new-r-veins'),
+            nlVeinsW: document.getElementById('leaf-new-l-veins-w'), nrVeinsW: document.getElementById('leaf-new-r-veins-w'),
+            nlMottle: document.getElementById('leaf-new-l-mottle'), mlScorch: document.getElementById('leaf-mid-l-scorch'),
+            orSpots: document.getElementById('leaf-old-r-spots'), olSpots: document.getElementById('leaf-old-l-spots'),
+            orVeins: document.getElementById('leaf-old-r-veins'), olVeins: document.getElementById('leaf-old-l-veins'),
+            orScorch: document.getElementById('leaf-old-r-scorch')
+        };
+
+        const defaults = { nBg: '#22c55e', nBorder: '#16a34a', mBg: '#16a34a', mBorder: '#15803d', oBg: '#15803d', oBorder: '#166534', stBg: '#22c55e', tBudBg: '#4ade80' };
+
+        function resetPlant() {
+            els.tBud.style.backgroundColor = defaults.tBudBg; els.tBud.style.borderColor = defaults.stBg;
+            els.nl.style.backgroundColor = defaults.nBg; els.nl.style.borderColor = defaults.nBorder;
+            els.nr.style.backgroundColor = defaults.nBg; els.nr.style.borderColor = defaults.nBorder;
+            els.ml.style.backgroundColor = defaults.mBg; els.ml.style.borderColor = defaults.mBorder;
+            els.ol.style.backgroundColor = defaults.oBg; els.ol.style.borderColor = defaults.oBorder;
+            els.or.style.backgroundColor = defaults.oBg; els.or.style.borderColor = defaults.oBorder;
+            
+            Object.values(els).forEach(el => el.classList.remove('leaf-distorted', 'leaf-wilted', 'leaf-rosetted', 'terminal-death'));
+            Object.values(overlays).forEach(ov => ov.style.opacity = '0');
+        }
+
+        function applyVisualState(state) {
+            if(!state) return;
+            if(state.oldBg) { els.ol.style.backgroundColor = state.oldBg; els.or.style.backgroundColor = state.oldBg; }
+            if(state.oldBorder) { els.ol.style.borderColor = state.oldBorder; els.or.style.borderColor = state.oldBorder; }
+            if(state.midBg) { els.ml.style.backgroundColor = state.midBg; }
+            if(state.newBg) { els.nl.style.backgroundColor = state.newBg; els.nr.style.backgroundColor = state.newBg; }
+            if(state.newBorder) { els.nl.style.borderColor = state.newBorder; els.nr.style.borderColor = state.newBorder; }
+
+            if(state.terminalDeath) els.tBud.classList.add('terminal-death');
+            if(state.newDistort) { els.nl.classList.add('leaf-distorted'); els.nr.classList.add('leaf-distorted'); }
+            if(state.newWilt) { els.nl.classList.add('leaf-wilted'); els.nr.classList.add('leaf-wilted'); }
+            if(state.newRosette) { els.nl.classList.add('leaf-rosetted'); els.nr.classList.add('leaf-rosetted'); els.tBud.classList.add('leaf-rosetted'); }
+            if(state.oldWilt) { els.ol.classList.add('leaf-wilted'); els.or.classList.add('leaf-wilted'); }
+            if(state.midWilt) { els.ml.classList.add('leaf-wilted'); }
+
+            if(state.oldSpots) { overlays.olSpots.style.opacity = '1'; overlays.orSpots.style.opacity = '1'; }
+            if(state.oldVeins) { overlays.olVeins.style.opacity = '1'; overlays.orVeins.style.opacity = '1'; }
+            if(state.oldScorch) { overlays.orScorch.style.opacity = '1'; overlays.mlScorch.style.opacity = '1'; } 
+            if(state.newVeins) { overlays.nlVeins.style.opacity = '1'; overlays.nrVeins.style.opacity = '1'; }
+            if(state.newVeinsW) { overlays.nlVeinsW.style.opacity = '1'; overlays.nrVeinsW.style.opacity = '1'; }
+            if(state.newMottle) { overlays.nlMottle.style.opacity = '1'; }
+            if(state.newSpots) { overlays.nlMottle.style.opacity = '0.7'; overlays.nlVeins.style.opacity='1'; }
+        }
+
+        function renderDiagButtons(locFilter = null) {
+            diagBtnContainer.innerHTML = '';
+            const filtered = locFilter ? nutrients.filter(n => n.location === locFilter) : [];
+            
+            if(filtered.length === 0) {
+                diagBtnContainer.innerHTML = `<span class="text-stone-500 text-sm italic">${i18n[currentLang].diag_select_loc}</span>`; return;
+            }
+
+            filtered.forEach(nut => {
+                const btn = document.createElement('button');
+                btn.className = 'px-4 py-2 bg-black/40 hover:bg-white text-stone-300 hover:text-stone-900 border border-stone-600 hover:border-white rounded-lg text-sm font-bold transition-all mb-2 mr-2 flex items-center gap-2';
+                btn.innerHTML = `<span class="w-3 h-3 rounded-full" style="background-color:${nut.color}"></span> ${nut.symbol}`;
+                
+                const currentTxt = visualizerLabel.innerText.split(' ')[0];
+                if (currentTxt === nut.translations[currentLang].name) {
+                    btn.classList.add('bg-white', 'text-stone-900', 'border-white');
+                    btn.classList.remove('bg-black/40', 'text-stone-300', 'border-stone-600');
+                }
+
+                btn.onclick = () => {
+                    document.querySelectorAll('#diag-btn-container button').forEach(b => {
+                        b.classList.remove('bg-white', 'text-stone-900', 'border-white');
+                        b.classList.add('bg-black/40', 'text-stone-300', 'border-stone-600');
+                    });
+                    btn.classList.add('bg-white', 'text-stone-900', 'border-white');
+                    btn.classList.remove('bg-black/40', 'text-stone-300', 'border-stone-600');
+                    
+                    visualizerLabel.innerHTML = `${nut.translations[currentLang].name} <span class="text-stone-400 font-normal ml-1">${i18n[currentLang].diag_def}</span>`;
+                    resetPlant(); applyVisualState(nut.visualState);
+                };
+                diagBtnContainer.appendChild(btn);
+            });
+        }
+
+        document.querySelectorAll('input[name="loc-filter"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                renderDiagButtons(e.target.value); 
+                resetPlant(); 
+                visualizerLabel.innerHTML = i18n[currentLang].diag_healthy;
+            });
+        });
+    </script>
+</body>
+</html>
